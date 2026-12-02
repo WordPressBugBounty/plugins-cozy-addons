@@ -619,7 +619,7 @@ if ( cozy_addons_premium_access() && ! empty( $schema_review_body ) ) {
 	echo '<script type="application/ld+json">' . wp_json_encode( $schema, JSON_UNESCAPED_SLASHES ) . '</script>';
 }
 
-if ( ! empty( $font_query ) && cozy_addons_premium_access() && isset( $attributes['source'] ) && 'cpt' === $attributes['source'] ) {
+if ( cozy_addons_premium_access() && isset( $attributes['source'] ) && 'cpt' === $attributes['source'] ) {
 	$font_families = array();
 
 	if ( isset( $attributes['postTitle']['font']['family'] ) && ! empty( $attributes['postTitle']['font']['family'] ) ) {
@@ -630,15 +630,15 @@ if ( ! empty( $font_query ) && cozy_addons_premium_access() && isset( $attribute
 		$font_families[] = sanitize_text_field( $attributes['authorName']['font']['family'] );
 	}
 
-	if ( isset( $attributes['authorRole']['family'] ) && ! empty( $attributes['authorRole']['family'] ) ) {
-		$font_families[] = sanitize_text_field( $attributes['authorRole']['family'] );
+	if ( isset( $attributes['authorRole']['font']['family'] ) && ! empty( $attributes['authorRole']['font']['family'] ) ) {
+		$font_families[] = sanitize_text_field( $attributes['authorRole']['font']['family'] );
 	}
 
-	if ( isset( $attributes['typography']['family'] ) && ! empty( $attributes['typography']['family'] ) ) {
-		$font_families[] = sanitize_text_field( $attributes['typography']['family'] );
+	if ( isset( $attributes['typography']['font']['family'] ) && ! empty( $attributes['typography']['font']['family'] ) ) {
+		$font_families[] = sanitize_text_field( $attributes['typography']['font']['family'] );
 	}
-	// Remove duplicate font families.
-	$font_families = array_unique( $font_families );
+	// Remove duplicate font families and re-index so the first entry is key 0.
+	$font_families = array_values( array_unique( $font_families ) );
 	$font_query    = '';
 	// Add other fonts.
 	foreach ( $font_families as $key => $family ) {
@@ -648,10 +648,12 @@ if ( ! empty( $font_query ) && cozy_addons_premium_access() && isset( $attribute
 			$font_query .= '&family=' . str_replace( ' ', '+', esc_attr( $family ) ) . ':wght@100;200;300;400;500;600;700;800;900';
 		}
 	}
-	// Generate the inline style for the Google Fonts link.
-	$google_fonts_url = 'https://fonts.googleapis.com/css2?' . $font_query . '&display=swap';
+	if ( ! empty( $font_query ) ) {
+		// Generate the inline style for the Google Fonts link.
+		$google_fonts_url = 'https://fonts.googleapis.com/css2?' . $font_query . '&display=swap';
 
-	echo cozy_addons_google_fonts_link( $google_fonts_url ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the helper.
+		echo cozy_addons_google_fonts_link( $google_fonts_url ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the helper.
+	}
 }
 
 $classes   = array();

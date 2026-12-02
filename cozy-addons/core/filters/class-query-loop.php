@@ -48,6 +48,7 @@ class QueryLoop {
 			'posts_per_page' => -1, // Fetch all posts
 			'fields'         => 'ids', // Retrieve only post IDs
 			'post_status'    => 'publish', // Fetch only published posts
+			'has_password'   => false,
 		);
 
 		$query = new \WP_Query( $args );

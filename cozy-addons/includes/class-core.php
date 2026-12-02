@@ -68,6 +68,9 @@ class Core {
 		// Advanced Mega Menu block: renderers, shared assets, patterns and admin page.
 		require_once self::$dir . 'menu/menu-init.php';
 
+		// Social Icons block: contact channels, display rules and the floating layouts.
+		require_once self::$dir . 'social-icon/social-icon-init.php';
+
 		// Block markups.
 		require_once self::$dir . 'block-markups/extend-blocks.php';
 

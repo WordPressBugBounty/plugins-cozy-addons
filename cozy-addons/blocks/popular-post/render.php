@@ -425,6 +425,7 @@ $args    = array(
 	'posts_per_page'      => $attributes['perPage'], // Number of popular posts to retrieve.
 	'ignore_sticky_posts' => true,
 	'post_status'         => 'publish',
+	'has_password'        => false,
 );
 
 if ( ! function_exists( 'get_cozy_block_popular_posts_data' ) ) {

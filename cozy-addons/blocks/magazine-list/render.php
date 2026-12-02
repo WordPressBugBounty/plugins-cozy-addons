@@ -699,6 +699,7 @@ $cozy_block_magazine_list_args = array(
 	'category__in'        => $selected_category,
 	'post__not_in'        => array(),
 	'post_status'         => 'publish',
+	'has_password'        => false,
 );
 
 $excluded_post_ids = isset( $attributes['exclude'] ) ? explode( ',', sanitize_text_field( $attributes['exclude'] ) ) : array();
@@ -718,6 +719,7 @@ if ( isset( $attributes['offset'] ) && ! empty( $attributes['offset'] ) ) {
 		'fields'              => 'ids',
 		'posts_per_page'      => $attributes['offset'],
 		'post_status'         => 'publish',
+		'has_password'        => false,
 	);
 	$offset_post_ids = get_posts( $offset_args );
 

@@ -483,7 +483,7 @@ if ( 'grid' === $attributes['display'] && $attributes['enableOptions']['isotopeF
 			$classes[]  = 'cozy-block-advanced-gallery__tab';
 			$classes[]  = ! $attributes['tabOptions']['showDefaultTab'] && 0 === $index ? 'active-tab' : '';
 			$data_index = $attributes['tabOptions']['showDefaultTab'] ? $index + 1 : $index;
-			$output    .= '<li class="' . esc_attr( implode( ' ', array_map( 'sanitize_html_class', array_values( $classes ) ) ) ) . '" data-index="' . $data_index . '" data-slug="' . $identifier['id'] . '">';
+			$output    .= '<li class="' . esc_attr( implode( ' ', array_map( 'sanitize_html_class', array_values( $classes ) ) ) ) . '" data-index="' . esc_attr( $data_index ) . '" data-slug="' . esc_attr( $identifier['id'] ) . '">';
 			$output    .= esc_html( $identifier['title'] );
 			$output    .= '</li>';
 		}

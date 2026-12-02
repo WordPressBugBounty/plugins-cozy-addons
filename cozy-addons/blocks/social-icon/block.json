@@ -3,7 +3,7 @@
   "apiVersion": 3,
   "name": "cozy-block/social-icon",
   "title": "Social Icons",
-  "description": "Connect visitors to your social media profiles with ease.",
+  "description": "Link to social profiles, WhatsApp, Messenger, Viber, phone or email. Show icons inline, or as a floating contact panel or buttons with business hours.",
   "category": "cozy-block",
   "textdomain": "cozy-addons",
   "supports": {
@@ -27,8 +27,11 @@
       "default": "fill"
     },
     "iconSize": {
-      "type": "number",
-      "default": 20
+      "type": [
+        "string",
+        "number"
+      ],
+      "default": "20px"
     },
     "iconColorLayout": {
       "type": "string",
@@ -47,32 +50,94 @@
       "default": 1
     },
     "gap": {
-      "type": "number",
-      "default": 10
+      "type": [
+        "string",
+        "number"
+      ],
+      "default": "10px"
     },
     "boxStyles": {
       "type": "object",
       "default": {
-        "padding": {
-          "top": 10,
-          "right": 10,
-          "bottom": 10,
-          "left": 10
+        "desktop": {
+          "padding": {
+            "top": "10px",
+            "right": "10px",
+            "bottom": "10px",
+            "left": "10px"
+          }
         },
         "borderType": "none",
-        "borderWidth": 1,
+        "borderWidth": "1px",
         "borderColor": "#000",
         "borderColorHover": "",
-        "borderRadius": 50,
+        "borderRadius": "50px",
         "bgColor": "#b2bcf9",
         "bgColorHover": ""
+      }
+    },
+    "displayMode": {
+      "type": "string",
+      "enum": [
+        "inline",
+        "floating"
+      ],
+      "default": "inline"
+    },
+    "floating": {
+      "type": "object",
+      "default": {
+        "layout": "panel",
+        "direction": "vertical",
+        "closeButton": true,
+        "showLabels": true,
+        "welcome": "",
+        "credit": true,
+        "newTab": true,
+        "delay": 0,
+        "icon": "message",
+        "color": "#5253F9",
+        "size": "52px",
+        "radius": "16px",
+        "position": "right",
+        "offsetX": "20px",
+        "offsetY": "20px",
+        "theme": "light",
+        "zIndex": 99999
+      }
+    },
+    "displayRules": {
+      "type": "object",
+      "default": {
+        "desktop": true,
+        "mobile": true,
+        "breakpoint": 768,
+        "hideLoggedIn": false
+      }
+    },
+    "businessHours": {
+      "type": "object",
+      "default": {
+        "enabled": false,
+        "mode": "badge",
+        "days": [
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "from": "09:00",
+        "to": "17:00"
       }
     }
   },
   "providesContext": {
     "view": "view",
     "layout": "layout",
-    "iconColorLayout": "iconColorLayout"
+    "iconColorLayout": "iconColorLayout",
+    "cozy-block/social-icon/displayMode": "displayMode",
+    "cozy-block/social-icon/floating": "floating"
   },
   "editorScript": [
     "file:./index.js",

@@ -201,6 +201,7 @@ class Block {
 					'post_status'         => 'publish',
 					'ignore_sticky_posts' => 1,
 					'posts_per_page'      => $per_page, // Number of popular posts to retrieve.
+					'has_password'        => false,
 				);
 				break;
 
@@ -213,6 +214,7 @@ class Block {
 					'post_status'         => 'publish',
 					'ignore_sticky_posts' => 1,
 					'posts_per_page'      => $per_page, // Number of popular posts to retrieve.
+					'has_password'        => false,
 				);
 				break;
 
@@ -223,6 +225,7 @@ class Block {
 					'order'          => 'DESC',
 					'post_status'    => 'publish',
 					'posts_per_page' => $per_page, // Number of popular posts to retrieve.
+					'has_password'   => false,
 				);
 				if ( $sticky_post ) {
 					$args['post__not_in'] = get_option( 'sticky_posts' );
@@ -288,6 +291,7 @@ class Block {
 			'ignore_sticky_posts' => 1, // To exclude sticky posts from regular queries.
 			'orderby'             => 'date',
 			'order'               => 'DESC',
+			'has_password'        => false,
 		);
 
 		$sticky_posts         = new \WP_Query( $args );
@@ -367,6 +371,7 @@ class Block {
 					),
 				),
 				'posts_per_page' => -1, // Adjust the number of related posts to display
+				'has_password'   => false,
 			)
 		);
 
@@ -563,6 +568,7 @@ class Block {
 			'posts_per_page' => $request->get_param( 'per_page' ) ?? 5, // To retrieve all sticky posts.
 			'order'          => $request->get_param( 'order' ) ?? 'DESC',
 			'orderby'        => $request->get_param( 'orderby' ) ?? 'date',
+			'has_password'   => false,
 		);
 
 		if ( ! empty( $category ) ) {

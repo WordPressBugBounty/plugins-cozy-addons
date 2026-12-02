@@ -50,6 +50,7 @@ class Blocks {
 		'product-review',
 		'progress-bar',
 		'related-post',
+		'social-icon',
 		'teams',
 		'testimonial',
 	);

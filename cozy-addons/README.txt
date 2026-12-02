@@ -4,7 +4,7 @@ Tags: gutenberg blocks, page builder, block patterns, woocommerce blocks, full s
 Requires PHP: 7.4
 Requires at least: 6.7
 Tested up to: 7.1
-Stable tag: 2.2.30
+Stable tag: 2.2.31
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -316,36 +316,13 @@ The Form block can use the following services, available with Cozy Blocks Pro. A
 8. FSE Homepage templates
 
 == Changelog ==
-= 2.2.30 - Nov 25, 2026 = 
-* Add: Advanced Search block with live results and voice search.
-* Add: Brevo integration for Lead Forms with opt-in settings, confirmation and double opt-in emails, and field mapping.
-* Add: Accessibility improvements for Lead Forms, Popups and Advanced Search (screen reader labels, keyboard and focus handling, reduced motion support).
-* Update: Mega Menu block rebuilt with dropdown and mega panel items, mobile drawer and live editor preview. Menus built with the previous Mega Menu block need to be recreated.
-* Update: Redesigned admin dashboard with onboarding, quick start cards, FAQ and theme recommendations.
-* Update: Performance improvements: editor-only assets no longer load on the frontend, animation assets load only when used and Google Fonts are no longer loaded twice.
-
-= 2.2.29 - Oct 31, 2026 = 
-* Add: Mailchimp integration for Lead Forms with opt-in settings, audience field mapping and tags.
-* Add: Mailing list and webhooks integrations for Lead Forms.
-* Add: QR code generator for Lead Forms.
-* Add: SMTP setup with email sender options.
-* Add: Compatibility with popular SMTP plugins.
-* Add: Lead Forms error log with dismissible error notices.
-* Update: Lead Forms admin UI.
-* Update: Spam protection API keys centralized in the dashboard for all forms.
-* Update: Plugin short description and Lead Forms admin icon.
-* Fix: SMTP plugins mail forwarding.
-* Fix: Mailing list selection UI for free users.
-* Security: Cross Site Scripting (XSS) patch for block attributes and client ID sanitization.
-
-= 2.2.28 - Oct 17, 2026 = 
-* Add: Lead Forms.
-* Security: Authenticated (Contributor+) Stored Cross-Site Scripting.
-* Fix: Resolve Pattern Transient Issues Causing Site Breakage Using a Backup.
-
-= 2.2.27 - Oct 11, 2026 = 
-* Add: Popup builder.
-* Update: Modal block only for click event.
+= 2.2.31 - Dec 01, 2026 = 
+* Add: Floating display for the Social Icons block, as a contact panel or individual buttons, with business hours and visibility settings.
+* Add: Contact channels for the Social Icons block, including WhatsApp, Messenger, Viber, phone and email.
+* Add: More icons for the Social Icons block, including TikTok, Messenger, Discord, phone, location and booking.
+* Fix: Google Fonts loading in the Testimonials block (post type source) and Toggle Content highlight badges.
+* Security: Password protected items are now excluded from the Featured Post, Featured Post Tabs, Magazine Grid, Magazine List, Popular Post and Portfolio Gallery blocks.
+* Security: Escaped tab attributes in the Advanced Gallery block.
 
 [See changes for all the versions here.](https://plugins.svn.wordpress.org/cozy-addons/trunk/changelog.txt)
 

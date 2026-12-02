@@ -622,6 +622,7 @@ if ( ! function_exists( 'cozy_fetch_featured_post_tab_data' ) ) {
 							'post_status'         => 'publish',
 							'ignore_sticky_posts' => 1,
 							'posts_per_page'      => $per_page, // Number of popular posts to retrieve.
+							'has_password'        => false,
 						);
 						break;
 
@@ -634,6 +635,7 @@ if ( ! function_exists( 'cozy_fetch_featured_post_tab_data' ) ) {
 							'post_status'         => 'publish',
 							'ignore_sticky_posts' => 1,
 							'posts_per_page'      => $per_page, // Number of popular posts to retrieve.
+							'has_password'        => false,
 						);
 						break;
 
@@ -644,6 +646,7 @@ if ( ! function_exists( 'cozy_fetch_featured_post_tab_data' ) ) {
 							'order'          => 'DESC',
 							'post_status'    => 'publish',
 							'posts_per_page' => $per_page, // Number of popular posts to retrieve.
+							'has_password'   => false,
 						);
 						if ( isset( $attributes['enableOptions']['excludeStickyPost'] ) && $attributes['enableOptions']['excludeStickyPost'] === true ) {
 							$args['post__not_in'] = get_option( 'sticky_posts' );

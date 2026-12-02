@@ -282,6 +282,7 @@ function cozy_block_portfolio_gallery_load_content() {
 		'offset'         => $new_offset,
 		'orderby'        => $cpt_order[0],
 		'order'          => $cpt_order[1],
+		'has_password'   => false,
 	);
 
 	$query = new \WP_Query( $args );
@@ -301,6 +302,7 @@ function cozy_block_portfolio_gallery_load_content() {
 		'offset'         => $new_offset + $content_load,
 		'orderby'        => $cpt_order[0],
 		'order'          => $cpt_order[1],
+		'has_password'   => false,
 	);
 	$next_query    = new \WP_Query( $next_args );
 	$remaining_cpt = $next_query->get_posts();
@@ -528,6 +530,7 @@ function cozy_block_magazine_grid_load_content() {
 		'category__in'        => $selected_category,
 		'post__not_in'        => array(),
 		'post_status'         => 'publish',
+		'has_password'        => false,
 	);
 
 	if ( isset( $attributes['offset'] ) && ! empty( $attributes['offset'] ) ) {
@@ -538,6 +541,7 @@ function cozy_block_magazine_grid_load_content() {
 			'fields'         => 'ids', // Corrected this line
 			'posts_per_page' => $attributes['offset'],
 			'post_status'    => 'publish',
+			'has_password'   => false,
 		);
 
 		$offset_query = new \WP_Query( $offset_args );
@@ -811,6 +815,7 @@ function cozy_block_magazine_list_load_content() {
 		'category__in'        => $selected_category,
 		'post__not_in'        => array(),
 		'post_status'         => 'publish',
+		'has_password'        => false,
 	);
 
 	if ( isset( $attributes['offset'] ) && ! empty( $attributes['offset'] ) ) {
@@ -821,6 +826,7 @@ function cozy_block_magazine_list_load_content() {
 			'fields'         => 'ids', // Corrected this line
 			'posts_per_page' => $attributes['offset'],
 			'post_status'    => 'publish',
+			'has_password'   => false,
 		);
 
 		$offset_query = new \WP_Query( $offset_args );
@@ -948,7 +954,7 @@ function cozy_block_popular_posts_load_content() {
 		'posts_per_page'      => $attributes['perPage'], // Number of popular posts to retrieve.
 		'ignore_sticky_posts' => true,
 		'post_status'         => 'publish',
-
+		'has_password'        => false,
 	);
 
 	$additional_post_data = get_cozy_block_popular_posts( $cozy_block_popular_posts_args );
@@ -1063,6 +1069,7 @@ function cozy_block_trending_posts_load_content() {
 		'ignore_sticky_posts' => true,
 		'posts_per_page'      => $posts_per_page,
 		'offset'              => $attributes['perPage'] + $offset,
+		'has_password'        => false,
 	);
 
 	$remaining_posts_chunk             = get_cozy_block_trending_posts( $cozy_block_trending_posts_args );

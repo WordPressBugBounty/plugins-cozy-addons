@@ -1,3 +1,11 @@
+= 2.2.31 - Dec 01, 2026 = 
+* Add: Floating display for the Social Icons block, as a contact panel or individual buttons, with business hours and visibility settings.
+* Add: Contact channels for the Social Icons block, including WhatsApp, Messenger, Viber, phone and email.
+* Add: More icons for the Social Icons block, including TikTok, Messenger, Discord, phone, location and booking.
+* Fix: Google Fonts loading in the Testimonials block (post type source) and Toggle Content highlight badges.
+* Security: Password protected items are now excluded from the Featured Post, Featured Post Tabs, Magazine Grid, Magazine List, Popular Post and Portfolio Gallery blocks.
+* Security: Escaped tab attributes in the Advanced Gallery block.
+
 = 2.2.30 - Nov 25, 2026 = 
 * Add: Advanced Search block with live results and voice search.
 * Add: Brevo integration for Lead Forms with opt-in settings, confirmation and double opt-in emails, and field mapping.

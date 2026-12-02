@@ -206,8 +206,19 @@ if ( isset( $attributes['toggleStyles']['font']['family'] ) && ! empty( $attribu
 if ( isset( $attributes['font']['family'] ) && ! empty( $attributes['font']['family'] ) ) {
 	$font_families[] = sanitize_text_field( $attributes['font']['family'] );
 }
-// Remove duplicate font families.
-$font_families = array_unique( $font_families );
+
+// Highlight badge fonts. The toggle layout only renders the first two tabs.
+if ( ! empty( $attributes['tabs'] ) && is_array( $attributes['tabs'] ) ) {
+	$highlight_tabs = 'toggle' === $attributes['type'] ? array_slice( $attributes['tabs'], 0, 2 ) : $attributes['tabs'];
+
+	foreach ( $highlight_tabs as $tab_item ) {
+		if ( isset( $tab_item['highlight']['enabled'] ) && filter_var( $tab_item['highlight']['enabled'], FILTER_VALIDATE_BOOLEAN ) && ! empty( $tab_item['highlight']['font']['family'] ) ) {
+			$font_families[] = sanitize_text_field( $tab_item['highlight']['font']['family'] );
+		}
+	}
+}
+// Remove duplicate font families and re-index so the first entry is key 0.
+$font_families = array_values( array_unique( $font_families ) );
 $font_query    = '';
 // Add other fonts.
 foreach ( $font_families as $key => $family ) {
@@ -308,10 +319,6 @@ $classes[] = $attributes['shadow']['enabled'] ? 'has-box-shadow' : '';
 								?>
 								<style>
 									<?php
-									if ( ! empty( $highlight['font']['family'] ) ) {
-										$font_query = 'https://fonts.googleapis.com/css2?family=' . esc_attr( sanitize_text_field( $highlight['font']['family'] ) ) . ':wght@100;200;300;400;500;600;700;800;900';
-										if ( '' !== cozy_addons_google_fonts_link( $font_query ) ) { echo '@import url("' . $font_query . '");'; }
-									}
 									echo $tab_styles;
 									?>
 								</style>
@@ -382,10 +389,6 @@ $classes[] = $attributes['shadow']['enabled'] ? 'has-box-shadow' : '';
 					<div class="toggle-content__slider">
 						<style>
 							<?php
-							if ( ! empty( $highlight['font']['family'] ) ) {
-								$font_query = 'https://fonts.googleapis.com/css2?family=' . esc_attr( sanitize_text_field( $highlight['font']['family'] ) ) . ':wght@100;200;300;400;500;600;700;800;900';
-								if ( '' !== cozy_addons_google_fonts_link( $font_query ) ) { echo '@import url("' . $font_query . '");'; }
-							}
 							echo $element_style;
 							?>
 						</style>
@@ -448,10 +451,6 @@ $classes[] = $attributes['shadow']['enabled'] ? 'has-box-shadow' : '';
 						?>
 						<style>
 							<?php
-							if ( ! empty( $highlight['font']['family'] ) ) {
-								$font_query = 'https://fonts.googleapis.com/css2?family=' . esc_attr( sanitize_text_field( $highlight['font']['family'] ) ) . ':wght@100;200;300;400;500;600;700;800;900';
-								if ( '' !== cozy_addons_google_fonts_link( $font_query ) ) { echo '@import url("' . $font_query . '");'; }
-							}
 							echo $element_style;
 							?>
 						</style>

@@ -881,6 +881,7 @@ $classes[] = 'carousel' === $attributes['layout'] && isset( $attributes['navigat
 					'post_status'    => 'publish',
 					'orderby'        => $cpt_order[0],
 					'order'          => $cpt_order[1],
+					'has_password'   => false,
 				);
 				$query = new \WP_Query( $args );
 
@@ -938,6 +939,7 @@ $classes[] = 'carousel' === $attributes['layout'] && isset( $attributes['navigat
 					'post_status'    => 'publish',
 					'orderby'        => $cpt_order[0],
 					'order'          => $cpt_order[1],
+					'has_password'   => false,
 				);
 				$query = new \WP_Query( $args );
 

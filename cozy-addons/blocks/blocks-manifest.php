@@ -14779,7 +14779,7 @@ return array(
 		'apiVersion' => 3,
 		'name' => 'cozy-block/social-icon',
 		'title' => 'Social Icons',
-		'description' => 'Connect visitors to your social media profiles with ease.',
+		'description' => 'Link to social profiles, WhatsApp, Messenger, Viber, phone or email. Show icons inline, or as a floating contact panel or buttons with business hours.',
 		'category' => 'cozy-block',
 		'textdomain' => 'cozy-addons',
 		'supports' => array(
@@ -14803,8 +14803,11 @@ return array(
 				'default' => 'fill'
 			),
 			'iconSize' => array(
-				'type' => 'number',
-				'default' => 20
+				'type' => array(
+					'string',
+					'number'
+				),
+				'default' => '20px'
 			),
 			'iconColorLayout' => array(
 				'type' => 'string',
@@ -14823,32 +14826,94 @@ return array(
 				'default' => 1
 			),
 			'gap' => array(
-				'type' => 'number',
-				'default' => 10
+				'type' => array(
+					'string',
+					'number'
+				),
+				'default' => '10px'
 			),
 			'boxStyles' => array(
 				'type' => 'object',
 				'default' => array(
-					'padding' => array(
-						'top' => 10,
-						'right' => 10,
-						'bottom' => 10,
-						'left' => 10
+					'desktop' => array(
+						'padding' => array(
+							'top' => '10px',
+							'right' => '10px',
+							'bottom' => '10px',
+							'left' => '10px'
+						)
 					),
 					'borderType' => 'none',
-					'borderWidth' => 1,
+					'borderWidth' => '1px',
 					'borderColor' => '#000',
 					'borderColorHover' => '',
-					'borderRadius' => 50,
+					'borderRadius' => '50px',
 					'bgColor' => '#b2bcf9',
 					'bgColorHover' => ''
+				)
+			),
+			'displayMode' => array(
+				'type' => 'string',
+				'enum' => array(
+					'inline',
+					'floating'
+				),
+				'default' => 'inline'
+			),
+			'floating' => array(
+				'type' => 'object',
+				'default' => array(
+					'layout' => 'panel',
+					'direction' => 'vertical',
+					'closeButton' => true,
+					'showLabels' => true,
+					'welcome' => '',
+					'credit' => true,
+					'newTab' => true,
+					'delay' => 0,
+					'icon' => 'message',
+					'color' => '#5253F9',
+					'size' => '52px',
+					'radius' => '16px',
+					'position' => 'right',
+					'offsetX' => '20px',
+					'offsetY' => '20px',
+					'theme' => 'light',
+					'zIndex' => 99999
+				)
+			),
+			'displayRules' => array(
+				'type' => 'object',
+				'default' => array(
+					'desktop' => true,
+					'mobile' => true,
+					'breakpoint' => 768,
+					'hideLoggedIn' => false
+				)
+			),
+			'businessHours' => array(
+				'type' => 'object',
+				'default' => array(
+					'enabled' => false,
+					'mode' => 'badge',
+					'days' => array(
+						1,
+						2,
+						3,
+						4,
+						5
+					),
+					'from' => '09:00',
+					'to' => '17:00'
 				)
 			)
 		),
 		'providesContext' => array(
 			'view' => 'view',
 			'layout' => 'layout',
-			'iconColorLayout' => 'iconColorLayout'
+			'iconColorLayout' => 'iconColorLayout',
+			'cozy-block/social-icon/displayMode' => 'displayMode',
+			'cozy-block/social-icon/floating' => 'floating'
 		),
 		'editorScript' => array(
 			'file:./index.js',

@@ -1094,6 +1094,7 @@ $cozy_block_magazine_grid_args = array(
 	'category__in'        => $selected_category,
 	'post__not_in'        => array(),
 	'post_status'         => 'publish',
+	'has_password'        => false,
 );
 
 $featured_post_data = array();
@@ -1107,6 +1108,7 @@ if ( $attributes['featuredPostOptions']['enabled'] ) {
 			'posts_per_page' => 1,
 			'category__in'   => $selected_category,
 			'post_status'    => 'publish',
+			'has_password'   => false,
 		);
 		$latest_post = get_cozy_block_magazine_grid_posts( $latest_args );
 		if ( is_array( $latest_post ) && ! empty( $latest_post ) ) {
@@ -1139,6 +1141,7 @@ if ( isset( $attributes['offset'] ) && ! empty( $attributes['offset'] ) ) {
 		'fields'              => 'ids',
 		'posts_per_page'      => $attributes['offset'],
 		'post_status'         => 'publish',
+		'has_password'        => false,
 	);
 	$offset_post_ids = get_posts( $offset_args );
 

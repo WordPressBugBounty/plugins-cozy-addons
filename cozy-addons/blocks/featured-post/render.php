@@ -727,10 +727,12 @@ if ( ! function_exists( 'render_cozy_block_featured_post_data' ) ) {
 }
 
 $args = array(
-	'post_type' => 'post',
-	'orderby'   => 'date',
-	'order'     => 'DESC',
-	'post__in'  => $attributes['selectedPosts'],
+	'post_type'    => 'post',
+	'orderby'      => 'date',
+	'order'        => 'DESC',
+	'post__in'     => $attributes['selectedPosts'],
+	'post_status'  => 'publish',
+	'has_password' => false,
 );
 
 $additional_post_data = get_cozy_block_featured_post_data( $args );

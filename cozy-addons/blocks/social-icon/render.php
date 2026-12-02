@@ -3,94 +3,129 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-$client_id = ! empty( $attributes['blockClientId'] ) ? str_replace( array( ';', '=', '(', ')', ' ' ), '', wp_strip_all_tags( sanitize_key( $attributes['blockClientId'] ) ) ) : '';
+// Floating mode is Pro. On free sites (or when a licence ends) the block falls back to its inline icons.
+if ( isset( $attributes['displayMode'] ) && 'floating' === $attributes['displayMode'] && cozy_addons_premium_access() ) {
+	$floating = cozy_addons_social_icon_render_floating( $attributes, $block->parsed_block['innerBlocks'] ?? array() );
 
-$bg_color       = isset( $attributes['boxStyles']['bgColor'] ) ? $attributes['boxStyles']['bgColor'] : '';
-$bg_color_hover = isset( $attributes['boxStyles']['bgColorHover'] ) ? $attributes['boxStyles']['bgColorHover'] : '';
+	if ( '' === $floating['html'] ) {
+		return;
+	}
 
-$block_id = 'cozyBlock_' . str_replace( '-', '_', $client_id );
+	// Enqueued here, not with viewScript, so inline icons load no script.
+	wp_enqueue_script( 'cozy-block--social-icon--frontend-script' );
 
-$styles = array(
-	'gap'     => isset( $attributes['gap'] ) ? esc_attr( $attributes['gap'] ) : '',
-	'padding' => array(
-		'top'    => isset( $attributes['boxStyles']['padding']['top'] ) ? esc_attr( $attributes['boxStyles']['padding']['top'] ) : '',
-		'right'  => isset( $attributes['boxStyles']['padding']['right'] ) ? esc_attr( $attributes['boxStyles']['padding']['right'] ) : '',
-		'bottom' => isset( $attributes['boxStyles']['padding']['bottom'] ) ? esc_attr( $attributes['boxStyles']['padding']['bottom'] ) : '',
-		'left'   => isset( $attributes['boxStyles']['padding']['left'] ) ? esc_attr( $attributes['boxStyles']['padding']['left'] ) : '',
-	),
-	'border'  => array(
-		'width' => isset( $attributes['boxStyles']['borderWidth'] ) ? esc_attr( $attributes['boxStyles']['borderWidth'] ) : '',
-		'style' => isset( $attributes['boxStyles']['borderType'] ) ? esc_attr( sanitize_text_field( $attributes['boxStyles']['borderType'] ) ) : '',
-	),
-	'radius'  => isset( $attributes['boxStyles']['borderRadius'] ) ? esc_attr( $attributes['boxStyles']['borderRadius'] ) : '',
-);
+	$output       = $floating['html'];
+	$block_styles = $floating['css'];
+} else {
+	$content = cozy_addons_social_icon_list( $content );
 
-$icon_styles = array(
-	'size'    => isset( $attributes['iconSize'] ) ? esc_attr( $attributes['iconSize'] ) : '',
-	'opacity' => isset( $attributes['iconOpacity'] ) ? esc_attr( $attributes['iconOpacity'] ) : '',
-);
+	if ( '' === $content ) {
+		return;
+	}
 
-$icon_color = array(
-	'border'       => isset( $attributes['boxStyles']['borderColor'] ) ? $attributes['boxStyles']['borderColor'] : '',
-	'default'      => isset( $attributes['iconColor'] ) ? $attributes['iconColor'] : '',
-	'hover'        => isset( $attributes['iconColorHover'] ) ? $attributes['iconColorHover'] : '',
-	'border_hover' => isset( $attributes['boxStyles']['borderColorHover'] ) ? esc_attr( $attributes['boxStyles']['borderColorHover'] ) : '',
-);
+	$client_id = ! empty( $attributes['blockClientId'] ) ? str_replace( array( ';', '=', '(', ')', ' ' ), '', wp_strip_all_tags( sanitize_key( $attributes['blockClientId'] ) ) ) : '';
+	$block_id  = 'cozyBlock_' . str_replace( '-', '_', $client_id );
 
-$block_styles = "
-#$block_id .cozy-block-social-icon-picker {
-    margin-right: {$styles['gap']}px;
+	$box_styles = isset( $attributes['boxStyles'] ) && is_array( $attributes['boxStyles'] ) ? $attributes['boxStyles'] : array();
+
+	$styles = array(
+		'gap'     => cozy_addons_social_icon_length( $attributes, 'gap', '10px' ),
+		'padding' => array(
+			'desktop' => cozy_addons_social_icon_padding( $box_styles, 'desktop', '10px' ),
+			'tablet'  => cozy_addons_social_icon_padding( $box_styles, 'tablet' ),
+			'mobile'  => cozy_addons_social_icon_padding( $box_styles, 'mobile' ),
+		),
+		'border'  => array(
+			'width' => cozy_addons_social_icon_length( $box_styles, 'borderWidth', '1px' ),
+			'style' => isset( $box_styles['borderType'] ) && in_array( $box_styles['borderType'], array( 'solid', 'double', 'dotted', 'dashed', 'groove' ), true ) ? $box_styles['borderType'] : 'none',
+		),
+		'radius'  => cozy_addons_social_icon_length( $box_styles, 'borderRadius', '50px', true ),
+	);
+
+	$icon_styles = array(
+		'size'    => cozy_addons_social_icon_length( $attributes, 'iconSize', '20px' ),
+		'opacity' => cozy_addons_social_icon_number( $attributes, 'iconOpacity', 1 ),
+	);
+
+	$color = array(
+		'icon'         => cozy_addons_social_icon_color( $attributes, 'iconColor', '' ),
+		'icon_hover'   => cozy_addons_social_icon_color( $attributes, 'iconColorHover', '' ),
+		'bg'           => cozy_addons_social_icon_color( $box_styles, 'bgColor', '' ),
+		'bg_hover'     => cozy_addons_social_icon_color( $box_styles, 'bgColorHover', '' ),
+		'border'       => cozy_addons_social_icon_color( $box_styles, 'borderColor', '' ),
+		'border_hover' => cozy_addons_social_icon_color( $box_styles, 'borderColorHover', '' ),
+	);
+
+	// Keep in sync with renderBlockStyles() in edit/styles.js. The default colors differ for every icon, so they
+	// are inline styles: see cozy_addons_social_icon_styles().
+	// No "<" in the media queries: in a classic theme this CSS is part of the content, where WordPress takes it for a
+	// tag and stops formatting the text after it.
+	$block_styles = "
+#$block_id {
+	gap: {$styles['gap']};
 }
+#$block_id .cozy-block-social-icon-picker svg {
+	width: {$icon_styles['size']} !important;
+	height: {$icon_styles['size']} !important;
+	opacity: {$icon_styles['opacity']};
+}
+
 #$block_id.stacked .cozy-block-social-icon-picker {
-    padding-top: {$styles['padding']['top']}px;
-    padding-right: {$styles['padding']['right']}px;
-    padding-bottom: {$styles['padding']['bottom']}px;
-    padding-left: {$styles['padding']['left']}px;
-    border: {$styles['border']['width']}px;
-    border-style: {$styles['border']['style']};
-    border-color: {$icon_color['border']};
-    border-radius: {$styles['radius']}px;
+	{$styles['padding']['desktop']}
+	border: {$styles['border']['width']} {$styles['border']['style']};
+	border-color: {$color['border']};
+	border-radius: {$styles['radius']};
 }
+#$block_id.stacked .cozy-block-social-icon__link:is(a, .is-preview):is(:hover, :focus-visible) .cozy-block-social-icon-picker {
+	border-color: {$color['border_hover']};
+}
+@media only screen and (max-width: 1024px) {
+	#$block_id.stacked .cozy-block-social-icon-picker {
+		{$styles['padding']['tablet']}
+	}
+}
+@media only screen and (max-width: 767px) {
+	#$block_id.stacked .cozy-block-social-icon-picker {
+		{$styles['padding']['mobile']}
+	}
+}
+
 #$block_id.stacked.icon-color-custom .cozy-block-social-icon-picker {
-    background: {$bg_color};
+	background: {$color['bg']};
 }
-#$block_id.stacked a:hover .cozy-block-social-icon-picker {
-    border-color: {$icon_color['border_hover']};
+#$block_id.stacked.icon-color-custom .cozy-block-social-icon__link:is(a, .is-preview):is(:hover, :focus-visible) .cozy-block-social-icon-picker {
+	background: {$color['bg_hover']};
 }
-#$block_id.stacked.icon-color-custom a:hover .cozy-block-social-icon-picker {
-    background: {$bg_color_hover};
+
+#$block_id.fill.icon-color-custom .cozy-block-social-icon-picker svg {
+	fill: {$color['icon']};
 }
-#$block_id svg {
-    width: {$icon_styles['size']}px !important;
-    height: {$icon_styles['size']}px !important;
-    opacity: {$icon_styles['opacity']};
+#$block_id.fill.icon-color-custom .cozy-block-social-icon__link:is(a, .is-preview):is(:hover, :focus-visible) svg {
+	fill: {$color['icon_hover']};
 }
-#$block_id.fill.icon-color-custom svg {
-    fill: {$icon_color['default']};
+#$block_id.outline.icon-color-custom .cozy-block-social-icon-picker svg {
+	stroke: {$color['icon']};
 }
-#$block_id.fill.icon-color-custom a:hover .cozy-block-social-icon-picker svg {
-    fill: {$icon_color['hover']};
-}
-#$block_id.outline.icon-color-custom svg {
-    stroke: {$icon_color['default']};
-    fill: none;
-}
-#$block_id.outline.icon-color-custom a:hover .cozy-block-social-icon-picker svg {
-    stroke: {$icon_color['hover']};
-    fill: none;
+#$block_id.outline.icon-color-custom .cozy-block-social-icon__link:is(a, .is-preview):is(:hover, :focus-visible) svg {
+	stroke: {$color['icon_hover']};
 }
 ";
 
-$output = '<div class="cozy-block-wrapper">';
+	$output = '<div class="cozy-block-wrapper">' . $content . '</div>';
+}
 
-add_action(
-	'wp_enqueue_scripts',
-	function () use ( $block_styles ) {
-		wp_add_inline_style( 'cozy-block--global-block-styles', cozy_addons_clean_empty_css( $block_styles ) );
-	}
-);
+$block_styles = cozy_addons_clean_empty_css( $block_styles );
 
-$output .= $content;
-$output .= '</div>';
+if ( did_action( 'wp_enqueue_scripts' ) ) {
+	// Classic themes render the content after the head, when inline styles can no longer be added to it.
+	echo '<style>' . $block_styles . '</style>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Every value is sanitized above, or in cozy_addons_social_icon_settings().
+} else {
+	add_action(
+		'wp_enqueue_scripts',
+		function () use ( $block_styles ) {
+			wp_add_inline_style( 'cozy-block--global-block-styles', $block_styles );
+		}
+	);
+}
 
-echo $output;
+echo $output; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Block content, or escaped in cozy_addons_social_icon_render_floating().

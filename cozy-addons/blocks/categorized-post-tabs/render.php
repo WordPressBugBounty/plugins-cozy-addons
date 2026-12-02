@@ -657,7 +657,7 @@ if ( ! empty( $attributes['selectedCategories'] ) ) {
 		$cat_data   = get_term( $identifier );
 		$data_index = $attributes['tabOptions']['showDefaultTab'] ? $index + 1 : $index;
 		if ( isset( $cat_data->name ) ) {
-			$output .= '<li class="' . esc_attr( implode( ' ', array_map( 'sanitize_html_class', array_values( $classes ) ) ) ) . '" data-index="' . $data_index . '">';
+			$output .= '<li class="' . esc_attr( implode( ' ', array_map( 'sanitize_html_class', array_values( $classes ) ) ) ) . '" data-index="' . esc_attr( $data_index ) . '">';
 			$output .= esc_html( $cat_data->name );
 			$output .= '</li>';
 		}
