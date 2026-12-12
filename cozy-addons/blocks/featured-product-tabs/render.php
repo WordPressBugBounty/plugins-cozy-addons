@@ -897,8 +897,8 @@ $allowed_tags = array(
 );
 if ( $attributes['tabHeading']['enabled'] ) {
 	$heading_content = esc_html( $attributes['tabHeading']['content'] );
-	$title_tag       = isset( $attributes['tabHeading']['tag'] ) && in_array( $attributes['tabHeading']['tag'], $allowed_tags, true ) ? $attributes['tabHeading']['tag'] : '';
-	$output         .= sprintf( '<%1$s class="cozy-block-featured-product-tabs__tab-heading">%2$s</%1$s>', esc_attr( $attributes['tabHeading']['tag'] ), esc_html( $heading_content ) );
+	$title_tag       = isset( $attributes['tabHeading']['tag'] ) && in_array( $attributes['tabHeading']['tag'], $allowed_tags, true ) ? sanitize_text_field( $attributes['tabHeading']['tag'] ) : '';
+	$output         .= sprintf( '<%1$s class="cozy-block-featured-product-tabs__tab-heading">%2$s</%1$s>', esc_attr( $title_tag ), esc_html( $heading_content ) );
 }
 
 $output .= '<article class="cozy-block-featured-product-tabs__tabs">';

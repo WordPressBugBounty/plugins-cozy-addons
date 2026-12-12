@@ -111,6 +111,7 @@
       "default": {
         "desktop": true,
         "mobile": true,
+        "mobileBar": false,
         "breakpoint": 768,
         "hideLoggedIn": false
       }
@@ -137,7 +138,8 @@
     "layout": "layout",
     "iconColorLayout": "iconColorLayout",
     "cozy-block/social-icon/displayMode": "displayMode",
-    "cozy-block/social-icon/floating": "floating"
+    "cozy-block/social-icon/floating": "floating",
+    "cozy-block/social-icon/displayRules": "displayRules"
   },
   "editorScript": [
     "file:./index.js",

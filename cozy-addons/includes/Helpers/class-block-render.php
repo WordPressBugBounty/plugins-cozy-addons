@@ -922,10 +922,10 @@ class BlockRender {
 	public static function trending_posts_render( $attributes, $post_data, &$output ) {
 		$item_classes   = array();
 		$item_classes[] = 'cozy-block-trending-posts__item';
-		$output        .= '<li class="' . implode( ' ', $item_classes ) . '" data-post-id="' . esc_attr( $post_data['ID'] ) . '">';
+		$output        .= '<li class="' . esc_attr( implode( ' ', array_map( 'sanitize_html_class', $item_classes ) ) ) . '" data-post-id="' . esc_attr( $post_data['ID'] ) . '">';
 
 		if ( 'list' === $attributes['display'] ) {
-			$output .= '<div class="item__flex" style="display:flex;gap:' . $attributes['imageStyles']['gap'] . '">';
+			$output .= '<div class="item__flex" style="display:flex;gap:' . cozy_addons_sanitize_dimension( isset( $attributes['imageStyles']['gap'] ) ? $attributes['imageStyles']['gap'] : '' ) . '">';
 		}
 
 			// Post Image.
@@ -933,10 +933,10 @@ class BlockRender {
 			$figure_classes   = array();
 			$figure_classes[] = 'cozy-block-trending-posts__image';
 			$figure_classes[] = $attributes['imageStyles']['hoverEffect'] ? 'has-hover-effect' : '';
-			$output          .= '<figure class="' . implode( ' ', $figure_classes ) . '">';
+			$output          .= '<figure class="' . esc_attr( implode( ' ', array_map( 'sanitize_html_class', $figure_classes ) ) ) . '">';
 			$has_post_link    = isset( $attributes['enableOptions']['imgLinkPost'] ) && filter_var( $attributes['enableOptions']['imgLinkPost'], FILTER_VALIDATE_BOOLEAN ) ? 'href="' . esc_url( $post_data['post_link'] ) . '"' : '';
 			$open_new_tab     = isset( $attributes['enableOptions']['imgLinkPost'], $attributes['enableOptions']['imgLinkNewTab'] ) && filter_var( $attributes['enableOptions']['imgLinkPost'], FILTER_VALIDATE_BOOLEAN ) && filter_var( $attributes['enableOptions']['imgLinkNewTab'], FILTER_VALIDATE_BOOLEAN ) ? '_blank' : '';
-			$output          .= '<a ' . $has_post_link . ' target="' . $open_new_tab . '" rel="noopener">';
+			$output          .= '<a ' . $has_post_link . ' target="' . esc_attr( $open_new_tab ) . '" rel="noopener">';
 			$output          .= '<img alt="' . esc_attr( $post_data['post_title'] ) . '" src="' . esc_url( $post_data['post_image_url'] ) . '" />';
 			$output          .= '</a>';
 			$output          .= '</figure>';
@@ -948,11 +948,11 @@ class BlockRender {
 			$category_classes   = array();
 			$category_classes[] = 'cozy-block-trending-posts__post-categories';
 			$category_classes[] = $attributes['categoryStyles']['hoverEffect'] ? 'has-hover-effect' : '';
-			$output            .= '<div class="' . implode( ' ', $category_classes ) . '">';
+			$output            .= '<div class="' . esc_attr( implode( ' ', array_map( 'sanitize_html_class', $category_classes ) ) ) . '">';
 			$open_new_tab       = isset( $attributes['enableOptions']['linkCat'], $attributes['enableOptions']['catNewTab'] ) && filter_var( $attributes['enableOptions']['linkCat'], FILTER_VALIDATE_BOOLEAN ) && filter_var( $attributes['enableOptions']['catNewTab'], FILTER_VALIDATE_BOOLEAN ) ? '_blank' : '';
 			foreach ( $post_data['post_categories'] as $cat_data ) {
 				$has_cat_link = isset( $attributes['enableOptions']['linkCat'] ) && filter_var( $attributes['enableOptions']['linkCat'], FILTER_VALIDATE_BOOLEAN ) ? 'href="' . esc_url( $cat_data['link'] ) . '"' : '';
-				$output      .= '<a ' . $has_cat_link . ' target="' . $open_new_tab . '" rel="noopener">';
+				$output      .= '<a ' . $has_cat_link . ' target="' . esc_attr( $open_new_tab ) . '" rel="noopener">';
 				$output      .= esc_html( $cat_data['name'] );
 				$output      .= '</a>';
 			}
@@ -976,7 +976,7 @@ class BlockRender {
 				'p',
 			);
 			$title_tag     = isset( $attributes['titleStyles']['tag'] ) && in_array( $attributes['titleStyles']['tag'], $allowed_tags, true ) ? sanitize_text_field( $attributes['titleStyles']['tag'] ) : 'h3';
-			$output       .= sprintf( '<%1$s class="%2$s"><a %3$s target="%4$s" rel="noopener">%5$s</a></%1$s>', esc_attr( $title_tag ), esc_attr( implode( ' ', array_map( 'sanitize_html_class', array_values( $classes ) ) ) ), $has_post_link, $open_new_tab, esc_html( $post_data['post_title'] ) );
+			$output       .= sprintf( '<%1$s class="%2$s"><a %3$s target="%4$s" rel="noopener">%5$s</a></%1$s>', esc_attr( $title_tag ), esc_attr( implode( ' ', array_map( 'sanitize_html_class', array_values( $classes ) ) ) ), $has_post_link, esc_attr( $open_new_tab ), esc_html( $post_data['post_title'] ) );
 
 			if ( ( isset( $attributes['enableOptions']['author'] ) && filter_var( $attributes['enableOptions']['author'], FILTER_VALIDATE_BOOLEAN ) ) || ( isset( $attributes['enableOptions']['comments'] ) && filter_var( $attributes['enableOptions']['comments'], FILTER_VALIDATE_BOOLEAN ) ) || filter_var( $attributes['enableOptions']['date'], FILTER_VALIDATE_BOOLEAN ) ) {
 				$output .= '<div class="post__meta">';
@@ -987,7 +987,7 @@ class BlockRender {
 
 				if ( isset( $attributes['enableOptions']['author'] ) && filter_var( $attributes['enableOptions']['author'], FILTER_VALIDATE_BOOLEAN ) ) {
 					$meta_link = $has_meta_link ? 'href="' . esc_url( $post_data['post_author_url'] ) . '"' : '';
-					$output   .= '<a class="post__author display-flex" ' . $meta_link . ' target="' . $open_new_tab . '" rel="noopener">';
+					$output   .= '<a class="post__author display-flex" ' . $meta_link . ' target="' . esc_attr( $open_new_tab ) . '" rel="noopener">';
 					if ( $show_icon ) {
 						$output .= '<svg
 													width="' . esc_attr( $attributes['dateStyles']['fontSize'] ) . '"
@@ -1006,7 +1006,7 @@ class BlockRender {
 
 				if ( isset( $attributes['enableOptions']['comments'] ) && filter_var( $attributes['enableOptions']['comments'], FILTER_VALIDATE_BOOLEAN ) && intval( $post_data['comment_count'] ) > 0 ) {
 					$meta_link = $has_meta_link ? 'href="' . esc_url( $post_data['comment_link'] ) . '"' : '';
-					$output   .= '<a class="post__comments display-flex" ' . $meta_link . ' target="' . $open_new_tab . '" rel="noopener">';
+					$output   .= '<a class="post__comments display-flex" ' . $meta_link . ' target="' . esc_attr( $open_new_tab ) . '" rel="noopener">';
 					if ( $show_icon ) {
 						$output .= '<svg
 												width="' . esc_attr( $attributes['dateStyles']['fontSize'] ) . '"
@@ -1026,7 +1026,7 @@ class BlockRender {
 				// Post Date.
 				if ( filter_var( $attributes['enableOptions']['date'], FILTER_VALIDATE_BOOLEAN ) ) {
 					$meta_link = $has_meta_link ? 'href="' . esc_url( $post_data['post_link'] ) . '"' : '';
-					$output   .= '<a class="post__date display-flex" ' . $meta_link . ' target="' . $open_new_tab . '" rel="noopener">';
+					$output   .= '<a class="post__date display-flex" ' . $meta_link . ' target="' . esc_attr( $open_new_tab ) . '" rel="noopener">';
 					if ( $show_icon ) {
 						$output .= '<svg
 													width="' . esc_attr( $attributes['dateStyles']['fontSize'] ) . '"

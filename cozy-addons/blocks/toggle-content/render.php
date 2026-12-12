@@ -180,17 +180,78 @@ $block_styles = "
 
 $wrapper_attributes = get_block_wrapper_attributes();
 
-// Extract the existing class attribute
-preg_match( '/<div[^>]*\bclass=["\']([^"\']*\bcozy-block-toggle-content-item\b[^"\']*)["\']/', $content, $matches );
-$existing_class = isset( $matches[1] ) ? $matches[1] : '';
+// Show the first content item by default and sanitize every item's wrapper
+// tag. The tag processor adds the class token itself and escapes the
+// attributes, so no text from the saved content is copied into the markup or
+// into a regex replacement string.
+//
+// Only the item wrappers go through KSES, not the whole $content: the
+// wrappers hold rendered inner blocks (SVG icons, embeds, forms) that
+// wp_kses_post() would strip.
+$content_processor = new WP_HTML_Tag_Processor( $content );
+$is_first_item     = true;
+$kses_allowed_html = wp_kses_allowed_html( 'post' );
+while ( $content_processor->next_tag(
+	array(
+		'tag_name'   => 'div',
+		'class_name' => 'cozy-block-toggle-content-item',
+	)
+) ) {
+	// Drop class tokens that are not plain class names (e.g. a stored "${1}").
+	// Collect first: the class list must not change while it is being read.
+	$invalid_classes = array();
+	foreach ( $content_processor->class_list() as $class_name ) {
+		if ( ! preg_match( '/^[A-Za-z0-9_-]+$/', $class_name ) ) {
+			$invalid_classes[] = $class_name;
+		}
+	}
+	foreach ( $invalid_classes as $class_name ) {
+		$content_processor->remove_class( $class_name );
+	}
 
-$updated_class = trim( $existing_class ) . ' show-content';
-$content       = preg_replace(
-	'/(<div[^>]*\bid=["\'][^"\']*["\'][^>]*\bclass=["\'])cozy-block-toggle-content-item([^"\']*)(["\'])/',
-	'${1}' . esc_attr( $updated_class ) . '${3}',
-	$content,
-	1
-);
+	if ( $is_first_item ) {
+		$content_processor->add_class( 'show-content' );
+		$is_first_item = false;
+	}
+
+	// Apply the post KSES rules for <div> to each attribute: drop the ones
+	// KSES does not allow (event handlers, autofocus, ...) and keep the
+	// filtered value of the ones it changes (style).
+	$attribute_names = $content_processor->get_attribute_names_with_prefix( '' );
+	foreach ( (array) $attribute_names as $attribute_name ) {
+		$attribute_value = $content_processor->get_attribute( $attribute_name );
+		$is_boolean      = true === $attribute_value;
+		$kses_name       = $attribute_name;
+		$kses_value      = $is_boolean ? '' : esc_attr( (string) $attribute_value );
+		$kses_whole      = $is_boolean ? $attribute_name : $attribute_name . '="' . $kses_value . '"';
+
+		if ( ! wp_kses_attr_check( $kses_name, $kses_value, $kses_whole, $is_boolean ? 'y' : 'n', 'div', $kses_allowed_html ) ) {
+			$content_processor->remove_attribute( $attribute_name );
+			continue;
+		}
+
+		// Of the allowed attributes, KSES only rewrites style (safecss_filter_attr()).
+		if ( 'style' === strtolower( $attribute_name ) && ! $is_boolean ) {
+			$filtered_style = WP_HTML_Decoder::decode_attribute( $kses_value );
+			if ( $filtered_style !== $attribute_value ) {
+				$content_processor->set_attribute( 'style', $filtered_style );
+			}
+		}
+	}
+
+	// KSES allows any id value. The id should be cozyBlock_<clientId>: keep
+	// only selector-safe characters.
+	$item_id = $content_processor->get_attribute( 'id' );
+	if ( is_string( $item_id ) ) {
+		$safe_item_id = preg_replace( '/[^A-Za-z0-9_-]/', '', $item_id );
+		if ( '' === $safe_item_id ) {
+			$content_processor->remove_attribute( 'id' );
+		} elseif ( $safe_item_id !== $item_id ) {
+			$content_processor->set_attribute( 'id', $safe_item_id );
+		}
+	}
+}
+$content = $content_processor->get_updated_html();
 
 
 $font_families = array();
@@ -264,6 +325,9 @@ $classes[] = $attributes['shadow']['enabled'] ? 'has-box-shadow' : '';
 					<ul class="toggle-content__tabs">
 						<?php
 						foreach ( $attributes['tabs'] as $key => $tab_item ) {
+							// blockID ends up in a CSS selector inside <style>: keep only selector-safe characters.
+							$tab_block_id = isset( $tab_item['blockID'] ) && is_scalar( $tab_item['blockID'] ) ? preg_replace( '/[^A-Za-z0-9_-]/', '', (string) $tab_item['blockID'] ) : '';
+
 							$highlight = array(
 								'show_on_active' => isset( $tab_item['highlight']['showOnActive'] ) && filter_var( $tab_item['highlight']['showOnActive'], FILTER_VALIDATE_BOOLEAN ) ? true : false,
 								'content'        => isset( $tab_item['highlight']['content'] ) ? sanitize_text_field( $tab_item['highlight']['content'] ) : '',
@@ -295,9 +359,9 @@ $classes[] = $attributes['shadow']['enabled'] ? 'has-box-shadow' : '';
 							$classes[] = isset( $tab_item['highlight']['enabled'] ) && filter_var( $tab_item['highlight']['enabled'], FILTER_VALIDATE_BOOLEAN ) ? 'has-highlight-text' : '';
 							$classes[] = isset( $tab_item['highlight']['enabled'], $tab_item['highlight']['showOnActive'] ) && filter_var( $tab_item['highlight']['enabled'], FILTER_VALIDATE_BOOLEAN ) && filter_var( $tab_item['highlight']['showOnActive'], FILTER_VALIDATE_BOOLEAN ) ? 'show-on-active' : '';
 
-							if ( isset( $tab_item['highlight']['enabled'] ) && filter_var( $tab_item['highlight']['enabled'], FILTER_VALIDATE_BOOLEAN ) ) {
+							if ( '' !== $tab_block_id && isset( $tab_item['highlight']['enabled'] ) && filter_var( $tab_item['highlight']['enabled'], FILTER_VALIDATE_BOOLEAN ) ) {
 								$tab_styles = "
-								#{$tab_item['blockID']}.tab-item.has-highlight-text:after {
+								#{$tab_block_id}.tab-item.has-highlight-text:after {
 									content: '{$highlight['content']}';
 									{$highlight['padding']}
 									{$highlight['border']}
@@ -325,7 +389,7 @@ $classes[] = $attributes['shadow']['enabled'] ? 'has-box-shadow' : '';
 								<?php
 							}
 							?>
-							<li id="<?php echo esc_attr( $tab_item['blockID'] ); ?>" class="<?php echo esc_attr( implode( ' ', array_map( 'sanitize_html_class', array_values( $classes ) ) ) ); ?>" data-index="<?php echo esc_attr( $key ); ?>" data-client-id="<?php echo esc_attr( $tab_item['clientId'] ); ?>"><?php echo esc_html( $tab_item['tabLabel'] ); ?></li>
+							<li id="<?php echo esc_attr( $tab_block_id ); ?>" class="<?php echo esc_attr( implode( ' ', array_map( 'sanitize_html_class', array_values( $classes ) ) ) ); ?>" data-index="<?php echo esc_attr( $key ); ?>" data-client-id="<?php echo esc_attr( $tab_item['clientId'] ); ?>"><?php echo esc_html( $tab_item['tabLabel'] ); ?></li>
 							<?php
 						}
 						?>

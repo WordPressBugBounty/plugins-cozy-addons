@@ -1,3 +1,13 @@
+= 2.2.32 - Dec 12, 2026 = 
+* Add: Sticky bar on mobile for the floating Social Icons block, with a mobile breakpoint and optional icon labels.
+* Fix: Instagram icon color in the Social Icons block now uses the current brand color instead of the old gradient.
+* Security: Escaped shortcodes in post content can no longer run through the excerpts of the post and product blocks.
+* Security: Toggle Content items are now rendered with filtered markup and sanitized attributes.
+* Security: Escaped attributes in the Trending Posts and Featured Product Tabs blocks.
+* Security: Text submitted through a form in the Contact Form 7 Styler block can no longer run as a shortcode, including inside popups.
+* Security: The Contact Form 7 Styler block and its editor preview now only accept Contact Form 7 shortcodes.
+* Security: Responsive visibility, hover effect and custom font settings on core blocks, and Navigation block styles, now use the WordPress HTML API with sanitized values.
+
 = 2.2.31 - Dec 01, 2026 = 
 * Add: Floating display for the Social Icons block, as a contact panel or individual buttons, with business hours and visibility settings.
 * Add: Contact channels for the Social Icons block, including WhatsApp, Messenger, Viber, phone and email.

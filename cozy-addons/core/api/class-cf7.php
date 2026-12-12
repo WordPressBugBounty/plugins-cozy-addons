@@ -81,12 +81,15 @@ class CF7 {
 	public function cozy_addons_get_cf7_render( WP_REST_Request $request ) {
 		$shortcode = $request->get_param( 'shortcode' ) ? sanitize_text_field( wp_unslash( $request->get_param( 'shortcode' ) ) ) : '';
 
-		$render = '';
-
-		if ( ! empty( $shortcode ) ) {
-			$render = do_shortcode( $shortcode );
+		if ( empty( $shortcode ) ) {
+			return '';
 		}
 
-		return $render;
+		// Only render [contact-form-7 ...]; never run an arbitrary caller-supplied shortcode.
+		if ( ! cozy_addons_is_valid_cf7_shortcode_format( $shortcode ) ) {
+			return new \WP_Error( 'cozy_addons_invalid_cf7_shortcode', __( 'Invalid Contact Form 7 shortcode.', 'cozy-addons' ), array( 'status' => 400 ) );
+		}
+
+		return do_shortcode( $shortcode );
 	}
 }

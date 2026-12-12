@@ -233,9 +233,30 @@ add_action( 'wp_ajax_get_cozy_block_option', 'cozy_addons_get_option_callback' )
  *
  * This function strips HTML tags and shortcodes from the provided content,
  * then trims it to the specified number of words, appending an ellipsis (`...`)
- * if the content exceeds the defined length.
+ * if the content exceeds the defined length. Escaped shortcodes ([[tag]]) are
+ * kept as written, as core shows them in comments. The result is HTML-escaped
+ * and its square brackets are encoded as entities, so no shortcode syntax survives.
  */
 function cozy_create_excerpt( $content, $length = 20 ) {
+	global $shortcode_tags;
+
+	$content = (string) $content;
+
+	// strip_shortcodes() would unescape [[tag]] into a live [tag]. Encode the brackets of
+	// escaped shortcodes first, so they are shown as written and real ones are still stripped.
+	if ( ! empty( $shortcode_tags ) && false !== strpos( $content, '[[' ) ) {
+		$content = preg_replace_callback(
+			'/' . get_shortcode_regex() . '/',
+			static function ( $m ) {
+				if ( '[' === $m[1] && ']' === $m[6] ) {
+					return str_replace( array( '[', ']' ), array( '&#91;', '&#93;' ), $m[0] );
+				}
+				return $m[0];
+			},
+			$content
+		);
+	}
+
 	// Strip HTML tags and shortcodes.
 	$content = wp_strip_all_tags( strip_shortcodes( $content ) );
 
@@ -250,7 +271,9 @@ function cozy_create_excerpt( $content, $length = 20 ) {
 		$content = implode( ' ', $words );
 	}
 
-	return esc_html( $content );
+	// esc_html() leaves brackets alone. Encode any that remain so the later
+	// do_shortcode pass on the_content cannot run anything from this text.
+	return str_replace( array( '[', ']' ), array( '&#91;', '&#93;' ), esc_html( $content ) );
 }
 
 /* Portfolio gallery ajax loader */
@@ -1685,6 +1708,92 @@ function cozy_addons_get_plugin_versions() {
 }
 
 /**
+ * Works out which tag in a block's rendered HTML the Cozy extensions should modify.
+ *
+ * @param array $block The parsed block.
+ * @return array { 0: tag name, or 'heading' for any H1–H6; 1: whether the tag must carry a class attribute }
+ */
+function cozy_addons_block_target_tag( $block ) {
+	$level = isset( $block['attrs']['level'] ) && is_numeric( $block['attrs']['level'] ) ? (int) $block['attrs']['level'] : null;
+
+	switch ( $block['blockName'] ?? '' ) {
+		case 'core/heading':
+			return array( 'h' . ( null !== $level && $level >= 1 && $level <= 6 ? $level : 2 ), false );
+		case 'core/site-title':
+			if ( 0 === $level ) {
+				return array( 'p', false );
+			}
+			return array( 'h' . ( null !== $level && $level >= 1 && $level <= 6 ? $level : 1 ), false );
+		case 'core/post-title':
+			return array( 'heading', false );
+		case 'core/paragraph':
+			return array( 'p', false );
+		case 'core/image':
+			return array( 'figure', false );
+		case 'core/button':
+			return array( 'div', false );
+		default:
+			return array( 'div', true );
+	}
+}
+
+/**
+ * Moves the tag processor to the first opening tag that matches.
+ *
+ * @param WP_HTML_Tag_Processor $processor     The processor.
+ * @param string                $tag           Tag name, or 'heading' for any H1–H6.
+ * @param bool                  $require_class Only match a tag that has a class attribute.
+ * @return bool Whether a matching tag was found.
+ */
+function cozy_addons_seek_block_tag( $processor, $tag, $require_class = false ) {
+	$tag = strtoupper( $tag );
+
+	while ( $processor->next_tag() ) {
+		$name = $processor->get_tag();
+
+		$is_match = 'HEADING' === $tag ? (bool) preg_match( '/^H[1-6]$/', $name ) : $tag === $name;
+		if ( ! $is_match ) {
+			continue;
+		}
+
+		if ( $require_class && null === $processor->get_attribute( 'class' ) ) {
+			continue;
+		}
+
+		return true;
+	}
+
+	return false;
+}
+
+/**
+ * Adds CSS to the style attribute of the tag the processor is on.
+ *
+ * The processor escapes the value, so $css must be raw (not esc_attr'd).
+ *
+ * @param WP_HTML_Tag_Processor $processor The processor, positioned on a tag.
+ * @param string                $css       Declarations to add.
+ * @param bool                  $prepend   Put $css before the existing styles instead of after them.
+ */
+function cozy_addons_append_style( $processor, $css, $prepend = false ) {
+	$css = trim( (string) $css, "; \t\n\r" );
+	if ( '' === $css ) {
+		return;
+	}
+
+	$existing = $processor->get_attribute( 'style' );
+	$existing = is_string( $existing ) ? trim( $existing, "; \t\n\r" ) : '';
+
+	if ( '' === $existing ) {
+		$style = $css;
+	} else {
+		$style = $prepend ? $css . ';' . $existing : $existing . ';' . $css;
+	}
+
+	$processor->set_attribute( 'style', $style );
+}
+
+/**
  * Adds data attributes for the responsive show/hide in the block.
  *
  * @param string $block_content The content serialized block content.
@@ -1703,20 +1812,20 @@ function append_cozy_responsive_data_attributes( &$block_content, &$block ) {
 		'cozy-block/grid',
 	);
 
-	if ( ! isset( $block['attrs']['cozyResponsiveShow'] ) || ! in_array( $block['blockName'], $enabled_blocks, true ) ) {
+	if ( ! isset( $block['attrs']['cozyResponsiveShow'] ) || ! is_array( $block['attrs']['cozyResponsiveShow'] ) || ! in_array( $block['blockName'], $enabled_blocks, true ) ) {
 		return $block_content;
 	}
 
 	$cozy_responsive_show = $block['attrs']['cozyResponsiveShow'];
 
-	$desktop_class = $cozy_responsive_show['desktopShow'] ? 'cozy-responsive-desktop-show' : 'cozy-responsive-desktop-hide';
-	$tablet_class  = $cozy_responsive_show['tabletShow'] ? 'cozy-responsive-tablet-show' : 'cozy-responsive-tablet-hide';
-	$mobile_class  = $cozy_responsive_show['mobileShow'] ? 'cozy-responsive-mobile-show' : 'cozy-responsive-mobile-hide';
+	$responsive_classes = array(
+		! empty( $cozy_responsive_show['desktopShow'] ) ? 'cozy-responsive-desktop-show' : 'cozy-responsive-desktop-hide',
+		! empty( $cozy_responsive_show['tabletShow'] ) ? 'cozy-responsive-tablet-show' : 'cozy-responsive-tablet-hide',
+		! empty( $cozy_responsive_show['mobileShow'] ) ? 'cozy-responsive-mobile-show' : 'cozy-responsive-mobile-hide',
+	);
 
-	$tablet_viewport = intval( $cozy_responsive_show['tabletViewport'] );
-	$mobile_viewport = intval( $cozy_responsive_show['mobileViewport'] );
-
-	$responsive_classes = ' ' . $desktop_class . ' ' . $tablet_class . ' ' . $mobile_class;
+	$tablet_viewport = intval( $cozy_responsive_show['tabletViewport'] ?? 0 );
+	$mobile_viewport = intval( $cozy_responsive_show['mobileViewport'] ?? 0 );
 
 	// Generate and inject CSS.
 	$css = '
@@ -1741,67 +1850,15 @@ function append_cozy_responsive_data_attributes( &$block_content, &$block ) {
 		}
 	);
 
-	if ( 'core/heading' === $block['blockName'] ) {
-		$level = $block['attrs']['level'] ?? '2';
+	// Edit the markup with the HTML API: values from saved content never pass through a regex replacement.
+	$processor = new WP_HTML_Tag_Processor( $block_content );
+	list( $tag, $require_class ) = cozy_addons_block_target_tag( $block );
 
-		preg_match( '/<h' . $level . ' class="([^"]+)"/', $block_content, $matches );
-		$existing_class = isset( $matches[1] ) ? $matches[1] : '';
-		$updated_class  = trim( $existing_class . $responsive_classes );
-
-		$block_content = preg_replace(
-			'/<h' . $level . ' class="' . preg_quote( $existing_class ) . '.*?"/',
-			'<h' . $level . ' class="' . esc_attr( $updated_class ) . '"',
-			$block_content
-		);
-
-	} elseif ( 'core/paragraph' === $block['blockName'] ) {
-		preg_match( '/<p(?:\s+class="([^"]+)")?/', $block_content, $matches );
-		$existing_class = isset( $matches[1] ) ? $matches[1] : '';
-		$updated_class  = trim( $existing_class . $responsive_classes );
-
-		if ( $existing_class ) {
-			$block_content = preg_replace(
-				'/<p(\s+class="' . preg_quote( $existing_class ) . '.*?)?"/',
-				'<p class="' . esc_attr( $updated_class ) . '"',
-				$block_content
-			);
-		} else {
-			$block_content = preg_replace(
-				'/<p/',
-				'<p class="' . esc_attr( $updated_class ) . '"',
-				$block_content,
-				1
-			);
+	if ( cozy_addons_seek_block_tag( $processor, $tag, $require_class ) ) {
+		foreach ( $responsive_classes as $class_name ) {
+			$processor->add_class( $class_name );
 		}
-	} elseif ( 'core/image' === $block['blockName'] ) {
-		preg_match( '/<figure(?:\s+class="([^"]+)")?/', $block_content, $matches );
-		$existing_class = isset( $matches[1] ) ? $matches[1] : '';
-		$updated_class  = trim( $existing_class . $responsive_classes );
-
-		if ( $existing_class ) {
-			$block_content = preg_replace(
-				'/<figure(\s+class="' . preg_quote( $existing_class ) . '.*?)?"/',
-				'<figure class="' . esc_attr( $updated_class ) . '"',
-				$block_content
-			);
-		} else {
-			$block_content = preg_replace(
-				'/<figure/',
-				'<figure class="' . esc_attr( $updated_class ) . '"',
-				$block_content,
-				1
-			);
-		}
-	} else {
-		preg_match( '/<div class="([^"]+)"/', $block_content, $matches );
-		$existing_class = isset( $matches[1] ) ? $matches[1] : '';
-		$updated_class  = trim( $existing_class . $responsive_classes );
-
-		$block_content = preg_replace(
-			'/<div class="' . preg_quote( $existing_class ) . '.*?"/',
-			'<div class="' . esc_attr( $updated_class ) . '"',
-			$block_content
-		);
+		$block_content = $processor->get_updated_html();
 	}
 
 	return $block_content;
@@ -1823,166 +1880,108 @@ function append_cozy_hover_effect_data_attributes( &$block_content, &$block ) {
 		'core/image',
 	);
 
-	if ( ! isset( $block['attrs']['cozyHoverEffect'] ) && ! in_array( $block['blockName'], $enabled_blocks, true ) ) {
+	if ( ! isset( $block['attrs']['cozyHoverEffect'] ) || ! is_array( $block['attrs']['cozyHoverEffect'] ) || ! in_array( $block['blockName'], $enabled_blocks, true ) ) {
 		return $block_content;
 	}
 
-	if ( isset( $block['attrs']['cozyHoverEffect'] ) && in_array( $block['blockName'], $enabled_blocks, true ) ) {
-		$cozy_hover_effect = $block['attrs']['cozyHoverEffect'];
+	$cozy_hover_effect = $block['attrs']['cozyHoverEffect'];
 
-		// Extract the existing class attribute
-		preg_match( '/<div class="([^"]+)"/', $block_content, $matches );
-		$existing_class = isset( $matches[1] ) ? $matches[1] : '';
+	$is_enabled = static function ( $value ) {
+		return filter_var( $value, FILTER_VALIDATE_BOOLEAN );
+	};
 
-		preg_match(
-			'/<div[^>]*\bclass=".*?\b' . preg_quote( $existing_class, '/' ) . '\b.*?"[^>]*\sstyle="([^"]*)"/',
-			$block_content,
-			$matches
-		);
-		$existing_styles = isset( $matches[1] ) ? $matches[1] : '';
+	$classes = array( 'cozy-hover-effect__initialized' );
 
-		// Append the custom class and inline styles to the class attribute
-		$updated_class = trim( $existing_class . ' cozy-hover-effect__initialized' );
+	if ( $is_enabled( $cozy_hover_effect['boxShadow']['enabled'] ?? false ) ) {
+		$classes[] = 'cozy-hover-effect__has-default-box-shadow';
+	}
 
-		if ( filter_var( $cozy_hover_effect['boxShadow']['enabled'], FILTER_VALIDATE_BOOLEAN ) ) {
-			$updated_class .= ' cozy-hover-effect__has-default-box-shadow';
+	if ( $is_enabled( $cozy_hover_effect['boxShadowHover']['enabled'] ?? false ) ) {
+		$classes[] = 'cozy-hover-effect__has-hover-box-shadow';
+	}
+
+	$cozy_hover_string = '';
+
+	// Hover Transform.
+	if ( isset( $cozy_hover_effect['transformEnabled'] ) && $is_enabled( $cozy_hover_effect['transformEnabled'] ) ) {
+		$cozy_hover_string .= ';--cozyHoverTranslateX:' . esc_attr( $cozy_hover_effect['transform']['translateX'] ) . 'px;--cozyHoverTranslateY:' . esc_attr( $cozy_hover_effect['transform']['translateY'] ) . 'px;--cozyHoverRotate: ' . esc_attr( $cozy_hover_effect['transform']['rotate'] ) . 'deg;--cozyHoverScale: ' . esc_attr( $cozy_hover_effect['transform']['scale'] );
+	}
+
+	$shadow_color = array(
+		'default' => isset( $cozy_hover_effect['boxShadow']['color'] ) ? esc_attr( sanitize_text_field( $cozy_hover_effect['boxShadow']['color'] ) ) : '',
+		'hover'   => isset( $cozy_hover_effect['boxShadowHover']['color'] ) ? esc_attr( sanitize_text_field( $cozy_hover_effect['boxShadowHover']['color'] ) ) : '',
+	);
+	$shadow       = array(
+		'horizontal' => isset( $cozy_hover_effect['boxShadow']['horizontal'] ) ? esc_attr( intval( $cozy_hover_effect['boxShadow']['horizontal'] ) ) : '',
+		'vertical'   => isset( $cozy_hover_effect['boxShadow']['vertical'] ) ? esc_attr( intval( $cozy_hover_effect['boxShadow']['vertical'] ) ) : '',
+		'blur'       => isset( $cozy_hover_effect['boxShadow']['blur'] ) ? esc_attr( intval( $cozy_hover_effect['boxShadow']['blur'] ) ) : '',
+		'spread'     => isset( $cozy_hover_effect['boxShadow']['spread'] ) ? esc_attr( intval( $cozy_hover_effect['boxShadow']['spread'] ) ) : '',
+		'position'   => isset( $cozy_hover_effect['boxShadow']['position'] ) ? esc_attr( sanitize_text_field( $cozy_hover_effect['boxShadow']['position'] ) ) : '',
+	);
+	$shadow_hover = array(
+		'horizontal' => isset( $cozy_hover_effect['boxShadowHover']['horizontal'] ) ? esc_attr( intval( $cozy_hover_effect['boxShadowHover']['horizontal'] ) ) : '',
+		'vertical'   => isset( $cozy_hover_effect['boxShadowHover']['vertical'] ) ? esc_attr( intval( $cozy_hover_effect['boxShadowHover']['vertical'] ) ) : '',
+		'blur'       => isset( $cozy_hover_effect['boxShadowHover']['blur'] ) ? esc_attr( intval( $cozy_hover_effect['boxShadowHover']['blur'] ) ) : '',
+		'spread'     => isset( $cozy_hover_effect['boxShadowHover']['spread'] ) ? esc_attr( intval( $cozy_hover_effect['boxShadowHover']['spread'] ) ) : '',
+		'position'   => isset( $cozy_hover_effect['boxShadowHover']['position'] ) ? esc_attr( sanitize_text_field( $cozy_hover_effect['boxShadowHover']['position'] ) ) : '',
+	);
+	// Default Box Shadow.
+	if ( isset( $cozy_hover_effect['boxShadow']['enabled'] ) && $is_enabled( $cozy_hover_effect['boxShadow']['enabled'] ) ) {
+		$cozy_hover_string .= ';--cozyDefaultBoxShadow:' . $shadow['horizontal'] . 'px ' . $shadow['vertical'] . 'px ' . $shadow['blur'] . 'px ' . $shadow['spread'] . 'px ' . $shadow_color['default'] . ' ' . $shadow['position'];
+	}
+	// Hover Box Shadow.
+	if ( isset( $cozy_hover_effect['boxShadowHover']['enabled'] ) && $is_enabled( $cozy_hover_effect['boxShadowHover']['enabled'] ) ) {
+		$cozy_hover_string .= ';--cozyHoverBoxShadow:' . $shadow_hover['horizontal'] . 'px ' . $shadow_hover['vertical'] . 'px ' . $shadow_hover['blur'] . 'px ' . $shadow_hover['spread'] . 'px ' . $shadow_color['hover'] . ' ' . $shadow_hover['position'];
+	}
+
+	// Z Index attribute.
+	if ( isset( $cozy_hover_effect['hasZIndex'] ) && $is_enabled( $cozy_hover_effect['hasZIndex'] ) ) {
+		$cozy_hover_string .= ';z-index:' . esc_attr( intval( $cozy_hover_effect['zIndex'] ?? 0 ) );
+	}
+
+	// Transform Default.
+	if ( isset( $cozy_hover_effect['transformDefaultEnabled'] ) && $is_enabled( $cozy_hover_effect['transformDefaultEnabled'] ) ) {
+		$translate_x = isset( $cozy_hover_effect['transformDefault']['translateX'] ) ? 'translateX(' . esc_attr( $cozy_hover_effect['transformDefault']['translateX'] ) . 'px) ' : '';
+		$translate_y = isset( $cozy_hover_effect['transformDefault']['translateY'] ) ? 'translateY(' . esc_attr( $cozy_hover_effect['transformDefault']['translateY'] ) . 'px) ' : '';
+		$rotate      = isset( $cozy_hover_effect['transformDefault']['rotate'] ) ? 'rotate(' . esc_attr( $cozy_hover_effect['transformDefault']['rotate'] ) . 'deg) ' : '';
+		$scale       = isset( $cozy_hover_effect['transformDefault']['scale'] ) ? 'scale(' . esc_attr( $cozy_hover_effect['transformDefault']['scale'] ) . ')' : '';
+
+		if ( ! empty( $translate_x ) || ! empty( $translate_y ) || ! empty( $rotate ) || ! empty( $scale ) ) {
+			$cozy_hover_string .= ';transform: ' . $translate_x . $translate_y . $rotate . $scale;
 		}
+	}
 
-		if ( filter_var( $cozy_hover_effect['boxShadowHover']['enabled'], FILTER_VALIDATE_BOOLEAN ) ) {
-			$updated_class .= ' cozy-hover-effect__has-hover-box-shadow';
+	// Overflow.
+	if ( isset( $cozy_hover_effect['hasOverflow'] ) && $is_enabled( $cozy_hover_effect['hasOverflow'] ) ) {
+		$overflow = isset( $cozy_hover_effect['overflow'] ) && is_scalar( $cozy_hover_effect['overflow'] ) ? sanitize_html_class( (string) $cozy_hover_effect['overflow'] ) : '';
+		if ( '' !== $overflow ) {
+			$classes[] = 'cozy-hover-effect__overflow-' . $overflow;
 		}
+	}
 
-		$cozy_hover_string = '';
+	// Edit the markup with the HTML API: values from saved content never pass through a regex replacement.
+	$processor = new WP_HTML_Tag_Processor( $block_content );
+	list( $tag, $require_class ) = cozy_addons_block_target_tag( $block );
 
-		// Hover Transform.
-		if ( isset( $cozy_hover_effect['transformEnabled'] ) && filter_var( $cozy_hover_effect['transformEnabled'], FILTER_VALIDATE_BOOLEAN ) ) {
-			$cozy_hover_string .= ';--cozyHoverTranslateX:' . esc_attr( $cozy_hover_effect['transform']['translateX'] ) . 'px;--cozyHoverTranslateY:' . esc_attr( $cozy_hover_effect['transform']['translateY'] ) . 'px;--cozyHoverRotate: ' . esc_attr( $cozy_hover_effect['transform']['rotate'] ) . 'deg;--cozyHoverScale: ' . esc_attr( $cozy_hover_effect['transform']['scale'] );
+	if ( cozy_addons_seek_block_tag( $processor, $tag, $require_class ) ) {
+		foreach ( $classes as $class_name ) {
+			$processor->add_class( $class_name );
 		}
+		// Hover variables first, then the block's own styles, as before.
+		cozy_addons_append_style( $processor, $cozy_hover_string, true );
 
-		$shadow_color = array(
-			'default' => isset( $cozy_hover_effect['boxShadow']['color'] ) ? esc_attr( sanitize_text_field( $cozy_hover_effect['boxShadow']['color'] ) ) : '',
-			'hover'   => isset( $cozy_hover_effect['boxShadowHover']['color'] ) ? esc_attr( sanitize_text_field( $cozy_hover_effect['boxShadowHover']['color'] ) ) : '',
-		);
-		$shadow       = array(
-			'horizontal' => isset( $cozy_hover_effect['boxShadow']['horizontal'] ) ? esc_attr( intval( $cozy_hover_effect['boxShadow']['horizontal'] ) ) : '',
-			'vertical'   => isset( $cozy_hover_effect['boxShadow']['vertical'] ) ? esc_attr( intval( $cozy_hover_effect['boxShadow']['vertical'] ) ) : '',
-			'blur'       => isset( $cozy_hover_effect['boxShadow']['blur'] ) ? esc_attr( intval( $cozy_hover_effect['boxShadow']['blur'] ) ) : '',
-			'spread'     => isset( $cozy_hover_effect['boxShadow']['spread'] ) ? esc_attr( intval( $cozy_hover_effect['boxShadow']['spread'] ) ) : '',
-			'position'   => isset( $cozy_hover_effect['boxShadow']['position'] ) ? esc_attr( sanitize_text_field( $cozy_hover_effect['boxShadow']['position'] ) ) : '',
-		);
-		$shadow_hover = array(
-			'horizontal' => isset( $cozy_hover_effect['boxShadowHover']['horizontal'] ) ? esc_attr( intval( $cozy_hover_effect['boxShadowHover']['horizontal'] ) ) : '',
-			'vertical'   => isset( $cozy_hover_effect['boxShadowHover']['vertical'] ) ? esc_attr( intval( $cozy_hover_effect['boxShadowHover']['vertical'] ) ) : '',
-			'blur'       => isset( $cozy_hover_effect['boxShadowHover']['blur'] ) ? esc_attr( intval( $cozy_hover_effect['boxShadowHover']['blur'] ) ) : '',
-			'spread'     => isset( $cozy_hover_effect['boxShadowHover']['spread'] ) ? esc_attr( intval( $cozy_hover_effect['boxShadowHover']['spread'] ) ) : '',
-			'position'   => isset( $cozy_hover_effect['boxShadowHover']['position'] ) ? esc_attr( sanitize_text_field( $cozy_hover_effect['boxShadowHover']['position'] ) ) : '',
-		);
-		// Default Box Shadow.
-		if ( isset( $cozy_hover_effect['boxShadow']['enabled'] ) && filter_var( $cozy_hover_effect['boxShadow']['enabled'], FILTER_VALIDATE_BOOLEAN ) ) {
-			$cozy_hover_string .= ';--cozyDefaultBoxShadow:' . $shadow['horizontal'] . 'px ' . $shadow['vertical'] . 'px ' . $shadow['blur'] . 'px ' . $shadow['spread'] . 'px ' . $shadow_color['default'] . ' ' . $shadow['position'];
-		}
-		// Hover Box Shadow.
-		if ( isset( $cozy_hover_effect['boxShadowHover']['enabled'] ) && filter_var( $cozy_hover_effect['boxShadowHover']['enabled'], FILTER_VALIDATE_BOOLEAN ) ) {
-			$cozy_hover_string .= ';--cozyHoverBoxShadow:' . $shadow_hover['horizontal'] . 'px ' . $shadow_hover['vertical'] . 'px ' . $shadow_hover['blur'] . 'px ' . $shadow_hover['spread'] . 'px ' . $shadow_color['hover'] . ' ' . $shadow_hover['position'];
-		}
-
-		// Z Index attribute.
-		if ( isset( $cozy_hover_effect['hasZIndex'] ) && filter_var( $cozy_hover_effect['hasZIndex'], FILTER_VALIDATE_BOOLEAN ) ) {
-			$cozy_hover_string .= ';z-index:' . esc_attr( intval( $cozy_hover_effect['zIndex'] ) );
-		}
-
-		// Transform Default.
-		if ( isset( $cozy_hover_effect['transformDefaultEnabled'] ) && filter_var( $cozy_hover_effect['transformDefaultEnabled'], FILTER_VALIDATE_BOOLEAN ) ) {
-			$translate_x = isset( $cozy_hover_effect['transformDefault']['translateX'] ) ? 'translateX(' . esc_attr( $cozy_hover_effect['transformDefault']['translateX'] ) . 'px) ' : '';
-			$translate_y = isset( $cozy_hover_effect['transformDefault']['translateY'] ) ? 'translateY(' . esc_attr( $cozy_hover_effect['transformDefault']['translateY'] ) . 'px) ' : '';
-			$rotate      = isset( $cozy_hover_effect['transformDefault']['rotate'] ) ? 'rotate(' . esc_attr( $cozy_hover_effect['transformDefault']['rotate'] ) . 'deg) ' : '';
-			$scale       = isset( $cozy_hover_effect['transformDefault']['scale'] ) ? 'scale(' . esc_attr( $cozy_hover_effect['transformDefault']['scale'] ) . ')' : '';
-
-			if ( ! empty( $translate_x ) || ! empty( $translate_y ) || ! empty( $rotate ) || ! empty( $scale ) ) {
-				$cozy_hover_string .= ';transform: ' . $translate_x . $translate_y . $rotate . $scale;
-			}
-		}
-
-		// Overflow.
-		if ( isset( $cozy_hover_effect['hasOverflow'] ) && filter_var( $cozy_hover_effect['hasOverflow'], FILTER_VALIDATE_BOOLEAN ) ) {
-			$updated_class .= ' cozy-hover-effect__overflow-' . $cozy_hover_effect['overflow'] . ' ';
-		}
-
-		if ( 'core/button' !== $block['blockName'] && 'core/image' !== $block['blockName'] ) {
-			$cozy_hover_string  = esc_attr( $cozy_hover_string );
-			$cozy_hover_string .= ';' . $existing_styles;
-		}
-
-		if ( 'core/image' === $block['blockName'] ) {
-			preg_match( '/<figure class="([^"]+)"/', $block_content, $matches );
-			$existing_class = isset( $matches[1] ) ? $matches[1] : '';
-
-			preg_match(
-				'/<figure class=".*?\b' . preg_quote( $existing_class, '/' ) . '\b.*?"(?: style="([^"]*)")?/',
-				$block_content,
-				$matches
-			);
-			$existing_styles = isset( $matches[1] ) ? ';' . $matches[1] : '';
-
-			$updated_class = trim( $existing_class . ' cozy-hover-effect__initialized' );
-
-			if ( filter_var( $cozy_hover_effect['boxShadow']['enabled'], FILTER_VALIDATE_BOOLEAN ) ) {
-				$updated_class .= ' cozy-hover-effect__has-default-box-shadow';
-			}
-
-			if ( filter_var( $cozy_hover_effect['boxShadowHover']['enabled'], FILTER_VALIDATE_BOOLEAN ) ) {
-				$updated_class .= ' cozy-hover-effect__has-hover-box-shadow';
-			}
-
-			if ( ! empty( $existing_styles ) ) {
-				$cozy_hover_string .= $existing_styles;
-			}
-
-			$block_content = preg_replace(
-				'/<figure class=".*?\b' . preg_quote( $existing_class, '/' ) . '\b.*?"/',
-				'<figure class="' . esc_attr( $updated_class ) . '" style="' . esc_attr( trim( $cozy_hover_string, '; ' ) ) . '"',
-				$block_content,
-				1
-			);
-
-		} elseif ( 'core/button' === $block['blockName'] ) {
-			$processor = new WP_HTML_Tag_Processor( $block_content );
-			if ( $processor->next_tag( 'div' ) ) {
-				$current_styles = $processor->get_attribute( 'style' );
-				$current_styles = is_string( $current_styles ) ? rtrim( trim( $current_styles ), ';' ) : '';
-
-				$cozy_hover_string .= ';' . $current_styles;
-
-				$current_class = $processor->get_attribute( 'class' );
-				$updated_class = $current_class . ' cozy-hover-effect__initialized';
-
-				if ( filter_var( $cozy_hover_effect['boxShadow']['enabled'], FILTER_VALIDATE_BOOLEAN ) ) {
-					$updated_class .= ' cozy-hover-effect__has-default-box-shadow';
-				}
-
-				if ( filter_var( $cozy_hover_effect['boxShadowHover']['enabled'], FILTER_VALIDATE_BOOLEAN ) ) {
-					$updated_class .= ' cozy-hover-effect__has-hover-box-shadow';
-				}
-
-				$processor->set_attribute( 'style', $cozy_hover_string );
-				$processor->set_attribute( 'class', $updated_class );
-
-				$block_content = $processor->get_updated_html();
-
-			}
-		} else {
-			$block_content = preg_replace(
-				'/<div class=".*?\b' . preg_quote( $existing_class, '/' ) . '\b.*?"/',
-				'<div class="' . esc_attr( $updated_class ) . '" style="' . esc_attr( trim( $cozy_hover_string, '; ' ) ) . '"',
-				$block_content,
-				1
-			);
-		}
+		$block_content = $processor->get_updated_html();
 	}
 
 	return $block_content;
 }
 
+/**
+ * Adds the custom font family to the block.
+ *
+ * @param string $block_content The content serialized block content.
+ * @param array  $block The parsed block.
+ */
 function append_cozy_custom_font_data_attributes( &$block_content, &$block ) {
 	$enabled_blocks = array(
 		'core/buttons',
@@ -1996,126 +1995,27 @@ function append_cozy_custom_font_data_attributes( &$block_content, &$block ) {
 		'core/post-title',
 	);
 
-	if ( ! isset( $block['attrs']['cozyCustomFont'] ) && ! in_array( $block['blockName'], $enabled_blocks, true ) ) {
+	if ( empty( $block['attrs']['cozyCustomFont'] ) || ! is_string( $block['attrs']['cozyCustomFont'] ) || ! in_array( $block['blockName'], $enabled_blocks, true ) ) {
 		return $block_content;
 	}
 
-	if ( isset( $block['attrs']['cozyCustomFont'] ) && in_array( $block['blockName'], $enabled_blocks, true ) ) {
-
-		$custom_font = ! empty( $block['attrs']['cozyCustomFont'] ) && preg_match( "/^[A-Za-z0-9 \-_']+$/", $block['attrs']['cozyCustomFont'] );
-
-		if ( $custom_font ) {
-			$custom_font = sanitize_text_field( $block['attrs']['cozyCustomFont'] );
-			preg_match( '/<div(?:\s+class="([^"]+)")?/', $block_content, $matches );
-			$existing_class = isset( $matches[1] ) ? $matches[1] : '';
-
-			preg_match( '/<div\s[^>]*\bstyle="(.*?)"/', $block_content, $matches );
-			$existing_styles = isset( $matches[1] ) ? $matches[1] : '';
-
-			// Append your styles to the existing styles
-			$new_styles      = ';font-family:\'' . $custom_font . '\' !important';
-			$appended_styles = $existing_styles ? $existing_styles . ';' . esc_attr( $new_styles ) : esc_attr( $new_styles );
-
-			if ( 'core/heading' === $block['blockName'] ) {
-				$level = isset( $block['attrs']['level'] ) ? $block['attrs']['level'] : '2';
-
-				preg_match( '/<h' . $level . ' class="([^"]+)"/', $block_content, $matches );
-				$existing_class = isset( $matches[1] ) ? $matches[1] : '';
-
-				preg_match( '/<h' . $level . '\s[^>]*\bstyle="(.*?)"/', $block_content, $matches );
-				$existing_styles = isset( $matches[1] ) ? $matches[1] : '';
-				$appended_styles = $existing_styles ? $existing_styles . '; ' . esc_attr( $new_styles ) : esc_attr( $new_styles );
-
-				$block_content = preg_replace( '/<h' . $level . ' class="' . preg_quote( $existing_class ) . '.*?"/', '<h' . $level . ' class="' . esc_attr( $existing_class ) . '" style="' . trim( $appended_styles, '; ' ) . '"', $block_content );
-
-			} elseif ( 'core/button' === $block['blockName'] ) {
-				$processor = new WP_HTML_Tag_Processor( $block_content );
-				if ( $processor->next_tag( 'div' ) ) {
-					$current_styles  = $processor->get_attribute( 'styles' );
-					$current_styles .= $new_styles;
-					$processor->set_attribute( 'style', trim( $current_styles, ';' ) );
-					$block_content = $processor->get_updated_html();
-				}
-			} elseif ( 'core/site-title' === $block['blockName'] ) {
-				$level = isset( $block['attrs']['level'] ) ? $block['attrs']['level'] : '1';
-
-				if ( $level > '0' ) {
-					preg_match(
-						'/<h' . $level . '\b[^>]*\bclass="([^"]+)"/i',
-						$block_content,
-						$matches
-					);
-					$existing_class = isset( $matches[1] ) ? $matches[1] : '';
-
-					preg_match(
-						'/<h' . $level . '\b[^>]*\bstyle="([^"]+)"/i',
-						$block_content,
-						$matches
-					);
-					$existing_styles = isset( $matches[1] ) ? $matches[1] : '';
-
-					$appended_styles = $existing_styles ? $existing_styles . esc_attr( $new_styles ) : esc_attr( $new_styles );
-					$block_content   = preg_replace( '/<h' . $level . '\b[^>]*\bclass="' . $existing_class . '"/i', '<h' . $level . ' style="' . trim( $appended_styles, '; ' ) . '" class="' . $existing_class . '"', $block_content );
-				} elseif ( 0 == $level ) {
-					preg_match(
-						'/<p\b[^>]*\bclass="([^"]+)"/i',
-						$block_content,
-						$matches
-					);
-					$existing_class = isset( $matches[1] ) ? $matches[1] : '';
-
-					preg_match(
-						'/<p\b[^>]*\bstyle="([^"]+)"/i',
-						$block_content,
-						$matches
-					);
-					$existing_styles = isset( $matches[1] ) ? $matches[1] : '';
-
-					$appended_styles = $existing_styles ? $existing_styles . esc_attr( $new_styles ) : esc_attr( $new_styles );
-					$block_content   = preg_replace( '/<p\b[^>]*\bclass="' . $existing_class . '"/i', '<p style="' . trim( $appended_styles, '; ' ) . '" class="' . $existing_class . '"', $block_content );
-				} else {
-					return $block_content;
-				}
-			} elseif ( 'core/post-title' === $block['blockName'] ) {
-				preg_match( '/<(h\d)\b[^>]*\bclass="([^"]+)"/i', $block_content, $matches );
-
-				$tag_name       = isset( $matches[1] ) ? $matches[1] : 'h2';
-				$existing_class = isset( $matches[2] ) ? $matches[2] : '';
-				preg_match( '/<h\d\b[^>]*\bstyle="([^"]+)"/i', $block_content, $matches );
-				$existing_styles = isset( $matches[1] ) ? $matches[1] : '';
-
-				$appended_styles = $existing_styles ? $existing_styles . ';' . $new_styles : $new_styles;
-
-				$block_content = preg_replace(
-					'/<h\d\b[^>]*\bclass="' . preg_quote( $existing_class, '/' ) . '"/i',
-					'<' . $tag_name . ' style="' . trim( $appended_styles, '; ' ) . '" class="' . esc_attr( $existing_class ) . '"',
-					$block_content,
-					1
-				);
-			} elseif ( 'core/paragraph' === $block['blockName'] ) {
-				preg_match( '/<p(?:\s+class="([^"]+)")?/', $block_content, $matches );
-				$existing_class = isset( $matches[1] ) ? $matches[1] : '';
-
-				preg_match( '/<p\s[^>]*\bstyle="(.*?)"/', $block_content, $matches );
-				$existing_styles = isset( $matches[1] ) ? $matches[1] : '';
-
-				$appended_styles = $existing_styles ? $existing_styles . '; ' . esc_attr( $new_styles ) : esc_attr( $new_styles );
-
-				if ( $existing_class ) {
-					$block_content = preg_replace( '/<p class="' . preg_quote( $existing_class ) . '.*?"/', '<p class="' . esc_attr( $existing_class ) . '" style="' . trim( $appended_styles, '; ' ) . '"', $block_content );
-
-				} else {
-					$block_content = preg_replace( '/<p/', '<p style="' . trim( $appended_styles, '; ' ) . '"', $block_content, 1 );
-				}
-			} else {
-				// Replace the existing style attribute with the appended styles.
-				$block_content = preg_replace( '/<div class="' . preg_quote( $existing_class ) . '.*?"/', '<div class="' . esc_attr( $existing_class ) . '" style="' . trim( $appended_styles, '; ' ) . '"', $block_content );
-			}
-
-			$block_content = cozy_addons_google_fonts_link( 'https://fonts.googleapis.com/css2?family=' . rawurlencode( trim( $custom_font ) ) . ':wght@100;200;300;400;500;600;700;800;900' ) . $block_content;
-
-		}
+	if ( ! preg_match( "/^[A-Za-z0-9 \-_']+$/", $block['attrs']['cozyCustomFont'] ) ) {
+		return $block_content;
 	}
+
+	$custom_font = sanitize_text_field( $block['attrs']['cozyCustomFont'] );
+
+	// Edit the markup with the HTML API: values from saved content never pass through a regex replacement.
+	$processor = new WP_HTML_Tag_Processor( $block_content );
+	list( $tag, $require_class ) = cozy_addons_block_target_tag( $block );
+
+	if ( ! cozy_addons_seek_block_tag( $processor, $tag, $require_class ) ) {
+		return $block_content;
+	}
+
+	cozy_addons_append_style( $processor, 'font-family:\'' . $custom_font . '\' !important' );
+
+	$block_content = cozy_addons_google_fonts_link( 'https://fonts.googleapis.com/css2?family=' . rawurlencode( trim( $custom_font ) ) . ':wght@100;200;300;400;500;600;700;800;900' ) . $processor->get_updated_html();
 
 	return $block_content;
 }
@@ -2155,82 +2055,40 @@ function apply_cozy_block_animation_responsive_hover_filter( $block_content, $bl
 			return $block_content;
 		}
 
-		// Extract the existing class attribute
-		preg_match( '/<div class="([^"]+)"/', $block_content, $matches );
-		$existing_class = isset( $matches[1] ) ? $matches[1] : '';
-		$cozy_animation = ! empty( $block['attrs']['cozyAnimation'] );
+		$cozy_animation = $block['attrs']['cozyAnimation'];
 
-		if ( $cozy_animation ) {
-			$cozy_animation = $block['attrs']['cozyAnimation'];
+		if ( is_array( $cozy_animation ) && ! empty( $cozy_animation ) ) {
+			$scalar = static function ( $value, $fallback = '' ) {
+				return is_scalar( $value ) ? (string) $value : $fallback;
+			};
 
-			// Append the custom class and inline styles to the class attribute
-			$updated_class = trim( $existing_class . ' cozy-animation__initialized' );
+			$type = $scalar( $cozy_animation['type'] ?? 'none', 'none' );
 
-			// This block animates, so the page needs AOS (enqueued once, only on pages that use it).
-			if ( 'none' !== ( $cozy_animation['type'] ?? 'none' ) && class_exists( '\CozyAddons\Assets' ) ) {
-				\CozyAddons\Assets::enqueue_animation_assets();
-			}
-
-			$aos_string = '';
-			if ( 'none' !== $cozy_animation['type'] ) {
-				$aos_string = ' data-aos="' . esc_attr( $cozy_animation['type'] ) . '" data-aos-easing="' . esc_attr( $cozy_animation['easingFunction'] ) . '" data-aos-anchor-placement="' . esc_attr( $cozy_animation['anchorPlacement'] ?? '' ) . '" data-aos-duration="' . esc_attr( $cozy_animation['duration'] ?? '600' ) . '"';
-			}
-
-			if ( 'core/heading' === $block['blockName'] ) {
-
-				$level = $block['attrs']['level'] ?? '2';
-
-				preg_match( '/<h' . $level . ' class="([^"]+)"/', $block_content, $matches );
-				$existing_class = isset( $matches[1] ) ? $matches[1] : '';
-
-				$updated_class = trim( $existing_class . ' cozy-animation__initialized' );
-
-				$block_content = preg_replace( '/<h' . $level . ' class="' . preg_quote( $existing_class ) . '.*?"/', '<h' . $level . ' class="' . esc_attr( $updated_class ) . '"' . $aos_string, $block_content );
-			} elseif ( 'core/paragraph' === $block['blockName'] ) {
-				preg_match( '/<p(?:\s+class="([^"]+)")?/', $block_content, $matches );
-				$existing_class = isset( $matches[1] ) ? $matches[1] : '';
-
-				$updated_class = trim( $existing_class . ' cozy-animation__initialized' );
-
-				if ( $existing_class ) {
-					$block_content = preg_replace( '/<p(\s+class="' . preg_quote( $existing_class ) . '.*?)?"/', '<p class="' . esc_attr( $updated_class ) . '"' . $aos_string, $block_content );
-				} else {
-					$block_content = preg_replace( '/<p/', '<p class="' . esc_attr( $updated_class ) . '"' . $aos_string, $block_content, 1 );
-				}
-			} elseif ( 'core/image' === $block['blockName'] ) {
-				preg_match( '/<figure class="([^"]+)"/', $block_content, $matches );
-				$existing_class = isset( $matches[1] ) ? $matches[1] : '';
-
-				$updated_class = trim( $existing_class . ' cozy-animation__initialized' );
-
-				$block_content = preg_replace( '/<figure class="' . preg_quote( $existing_class ) . '.*?"/', '<figure class="' . esc_attr( $updated_class ) . '"' . $aos_string, $block_content );
-
-			} elseif ( 'core/button' === $block['blockName'] ) {
-				$processor = new WP_HTML_Tag_Processor( $block_content );
-
-				if ( $processor->next_tag( 'div' ) ) {
-					$current_class  = $processor->get_attribute( 'class' );
-					$current_class .= ' cozy-animation__initialized';
-					$processor->set_attribute( 'class', $current_class );
-					$processor->set_attribute( 'data-aos', esc_attr( $cozy_animation['type'] ?? '' ) );
-					$processor->set_attribute( 'data-aos-easing', esc_attr( $cozy_animation['easingFunction'] ?? '' ) );
-					$processor->set_attribute( 'data-aos-anchor-placement', esc_attr( $cozy_animation['anchorPlacement'] ?? '' ) );
-					$processor->set_attribute( 'data-aos-duration', esc_attr( $cozy_animation['duration'] ?? '600' ) );
-					$block_content = $processor->get_updated_html();
-				}
-			} else {
-				$found         = false;
-				$block_content = preg_replace_callback(
-					'/<div class="' . preg_quote( $existing_class, '/' ) . '.*?"/',
-					function ( $matches ) use ( $updated_class, $aos_string, &$found ) {
-						if ( ! $found ) {
-							$found = true;
-							return '<div class="' . esc_attr( $updated_class ) . '"' . $aos_string;
-						}
-						return $matches[0]; // Return the original match for subsequent occurrences.
-					},
-					$block_content
+			$aos = array();
+			if ( 'none' !== $type ) {
+				$aos = array(
+					'data-aos'                  => $type,
+					'data-aos-easing'           => $scalar( $cozy_animation['easingFunction'] ?? '' ),
+					'data-aos-anchor-placement' => $scalar( $cozy_animation['anchorPlacement'] ?? '' ),
+					'data-aos-duration'         => $scalar( $cozy_animation['duration'] ?? '600', '600' ),
 				);
+
+				// This block animates, so the page needs AOS (enqueued once, only on pages that use it).
+				if ( class_exists( '\CozyAddons\Assets' ) ) {
+					\CozyAddons\Assets::enqueue_animation_assets();
+				}
+			}
+
+			// Edit the markup with the HTML API: values from saved content never pass through a regex replacement.
+			$processor = new WP_HTML_Tag_Processor( $block_content );
+			list( $tag, $require_class ) = cozy_addons_block_target_tag( $block );
+
+			if ( cozy_addons_seek_block_tag( $processor, $tag, $require_class ) ) {
+				$processor->add_class( 'cozy-animation__initialized' );
+				foreach ( $aos as $name => $value ) {
+					$processor->set_attribute( $name, $value );
+				}
+				$block_content = $processor->get_updated_html();
 			}
 		}
 	}
@@ -2275,12 +2133,12 @@ function cozy_addons_add_cozy_hover_color_styles( $block_content, $block ) {
 			$cozy_hover_styles = $block['attrs']['cozyHoverStyles'];
 
 			$custom_styles = array(
-				'--cozyButtonBgColorHover' => isset( $cozy_hover_styles['bgColor'] ) ? strtolower( $cozy_hover_styles['bgColor'] ) : '',
-				'--cozyButtonColorHover'   => isset( $cozy_hover_styles['color'] ) ? strtolower( $cozy_hover_styles['color'] ) : '',
-				'--cozyButtonBorderHover'  => isset( $cozy_hover_styles['borderColor'] ) ? strtolower( $cozy_hover_styles['borderColor'] ) : '',
+				'--cozyButtonBgColorHover' => isset( $cozy_hover_styles['bgColor'] ) ? cozy_addons_sanitize_css_color( strtolower( $cozy_hover_styles['bgColor'] ) ) : '',
+				'--cozyButtonColorHover'   => isset( $cozy_hover_styles['color'] ) ? cozy_addons_sanitize_css_color( strtolower( $cozy_hover_styles['color'] ) ) : '',
+				'--cozyButtonBorderHover'  => isset( $cozy_hover_styles['borderColor'] ) ? cozy_addons_sanitize_css_color( strtolower( $cozy_hover_styles['borderColor'] ) ) : '',
 			);
 			if ( isset( $cozy_hover_styles['enableGradient'] ) && filter_var( $cozy_hover_styles['enableGradient'], FILTER_VALIDATE_BOOLEAN ) ) {
-				$custom_styles['--cozyButtonGradientBgColorHover'] = isset( $cozy_hover_styles['gradientBgColor'] ) ? strtolower( $cozy_hover_styles['gradientBgColor'] ) : '';
+				$custom_styles['--cozyButtonGradientBgColorHover'] = isset( $cozy_hover_styles['gradientBgColor'] ) ? cozy_addons_sanitize_css_color( strtolower( $cozy_hover_styles['gradientBgColor'] ) ) : '';
 				unset( $custom_styles['--cozyButtonBgColorHover'] );
 			}
 		}
@@ -2311,13 +2169,14 @@ function cozy_addons_add_cozy_hover_color_styles( $block_content, $block ) {
 		if ( isset( $block['attrs']['icon']['enabled'] ) && filter_var( $block['attrs']['icon']['enabled'], FILTER_VALIDATE_BOOLEAN ) ) {
 			$icon_attr = $block['attrs']['icon'];
 
-			$updated_class .= ' cozy-button__has-icon icon-position__' . sanitize_text_field( $icon_attr['position'] );
+			$updated_class .= ' cozy-button__has-icon icon-position__' . sanitize_html_class( $icon_attr['position'] ?? '' );
 
 			if ( isset( $icon_attr['animation'] ) && ! empty( $icon_attr['animation'] ) ) {
-				$updated_class .= ' icon-animation__' . sanitize_text_field( $icon_attr['animation'] );
+				$updated_class .= ' icon-animation__' . sanitize_html_class( $icon_attr['animation'] );
 			}
 
-			$size     = isset( $icon_attr['size'] ) ? sanitize_text_field( $icon_attr['size'] ) : '';
+			// Every icon value goes into inline CSS (and the SVG size), so validate each one.
+			$size     = isset( $icon_attr['size'] ) ? cozy_addons_sanitize_dimension( $icon_attr['size'] ) : '';
 			$view_box = isset( $icon_attr['viewBox']['vx'], $icon_attr['viewBox']['vy'], $icon_attr['viewBox']['vw'], $icon_attr['viewBox']['vh'] ) ? intval( $icon_attr['viewBox']['vx'] ) . ' ' . intval( $icon_attr['viewBox']['vy'] ) . ' ' . intval( $icon_attr['viewBox']['vw'] ) . ' ' . intval( $icon_attr['viewBox']['vh'] ) : '';
 			$path     = isset( $icon_attr['path'] ) ? $icon_attr['path'] : ''; // example path.
 
@@ -2325,15 +2184,15 @@ function cozy_addons_add_cozy_hover_color_styles( $block_content, $block ) {
 			$data_uri = "url('data:image/svg+xml;utf8," . rawurlencode( $svg ) . "')";
 
 			$custom_styles = array(
-				'--cozy--icon--box-width'      => isset( $icon_attr['boxWidth'] ) ? $icon_attr['boxWidth'] : '',
-				'--cozy--icon--box-height'     => isset( $icon_attr['boxHeight'] ) ? $icon_attr['boxHeight'] : '',
-				'--cozy--icon--size'           => isset( $icon_attr['size'] ) ? $icon_attr['size'] : '',
-				'--cozy--icon--rotate'         => isset( $icon_attr['rotate'] ) ? $icon_attr['rotate'] . 'deg' : '',
-				'--cozy--icon--margin--top'    => isset( $icon_attr['margin']['top'] ) ? $icon_attr['margin']['top'] : '',
-				'--cozy--icon--margin--bottom' => isset( $icon_attr['margin']['bottom'] ) ? $icon_attr['margin']['bottom'] : '',
-				'--cozy--icon--gap'            => isset( $icon_attr['gap'] ) ? $icon_attr['gap'] : '',
-				'--cozy--icon--color'          => isset( $icon_attr['color']['text'] ) ? $icon_attr['color']['text'] : 'currentColor',
-				'--cozy--icon--color-hover'    => isset( $icon_attr['color']['textHover'] ) ? $icon_attr['color']['textHover'] : 'currentColor',
+				'--cozy--icon--box-width'      => isset( $icon_attr['boxWidth'] ) ? cozy_addons_sanitize_dimension( $icon_attr['boxWidth'] ) : '',
+				'--cozy--icon--box-height'     => isset( $icon_attr['boxHeight'] ) ? cozy_addons_sanitize_dimension( $icon_attr['boxHeight'] ) : '',
+				'--cozy--icon--size'           => $size,
+				'--cozy--icon--rotate'         => isset( $icon_attr['rotate'] ) && is_numeric( $icon_attr['rotate'] ) ? (float) $icon_attr['rotate'] . 'deg' : '',
+				'--cozy--icon--margin--top'    => isset( $icon_attr['margin']['top'] ) ? cozy_addons_sanitize_dimension( $icon_attr['margin']['top'] ) : '',
+				'--cozy--icon--margin--bottom' => isset( $icon_attr['margin']['bottom'] ) ? cozy_addons_sanitize_dimension( $icon_attr['margin']['bottom'] ) : '',
+				'--cozy--icon--gap'            => isset( $icon_attr['gap'] ) ? cozy_addons_sanitize_dimension( $icon_attr['gap'] ) : '',
+				'--cozy--icon--color'          => isset( $icon_attr['color']['text'] ) ? cozy_addons_sanitize_css_color( $icon_attr['color']['text'] ) : 'currentColor',
+				'--cozy--icon--color-hover'    => isset( $icon_attr['color']['textHover'] ) ? cozy_addons_sanitize_css_color( $icon_attr['color']['textHover'] ) : 'currentColor',
 				'--cozy--icon--svg'            => $data_uri,
 			);
 
@@ -2382,11 +2241,11 @@ function cozy_addons_add_cozy_hover_color_styles( $block_content, $block ) {
 			$cozy_hover_color = $block['attrs']['cozyHoverColor'] ?? array();
 
 			$custom_styles = array(
-				'--cozyMenuPadding'      => ( $padding['top'] ?? 0 ) . 'px ' . ( $padding['right'] ?? 0 ) . 'px ' . ( $padding['bottom'] ?? 0 ) . 'px ' . ( $padding['left'] ?? 0 ) . 'px',
-				'--cozyHoverMenuText'    => strtolower( $cozy_hover_color['menuText'] ?? '' ),
-				'--cozyHoverMenuBg'      => strtolower( $cozy_hover_color['menuBg'] ?? '' ),
-				'--cozyHoverSubmenuText' => strtolower( $cozy_hover_color['submenuText'] ?? '' ),
-				'--cozyHoverSubmenuBg'   => strtolower( $cozy_hover_color['submenuBg'] ?? '' ),
+				'--cozyMenuPadding'      => (float) ( $padding['top'] ?? 0 ) . 'px ' . (float) ( $padding['right'] ?? 0 ) . 'px ' . (float) ( $padding['bottom'] ?? 0 ) . 'px ' . (float) ( $padding['left'] ?? 0 ) . 'px',
+				'--cozyHoverMenuText'    => cozy_addons_sanitize_css_color( strtolower( (string) ( $cozy_hover_color['menuText'] ?? '' ) ) ),
+				'--cozyHoverMenuBg'      => cozy_addons_sanitize_css_color( strtolower( (string) ( $cozy_hover_color['menuBg'] ?? '' ) ) ),
+				'--cozyHoverSubmenuText' => cozy_addons_sanitize_css_color( strtolower( (string) ( $cozy_hover_color['submenuText'] ?? '' ) ) ),
+				'--cozyHoverSubmenuBg'   => cozy_addons_sanitize_css_color( strtolower( (string) ( $cozy_hover_color['submenuBg'] ?? '' ) ) ),
 			);
 		}
 
@@ -2396,20 +2255,26 @@ function cozy_addons_add_cozy_hover_color_styles( $block_content, $block ) {
 			$inline_styles .= "$style: $value; ";
 		}
 
-		preg_match( '/<ul[^>]*?\s+class="([^"]+)"/', $block_content, $class_matches );
-		$existing_class_attribute = $class_matches[1] ?? '';
+		$new_styles = trim( cozy_addons_clean_empty_css( $inline_styles ), '; ' );
 
-		$updated_class = trim( $existing_class_attribute ) . ' cozy-nav-hover-color';
+		// Edit the first UL with the HTML API, so no rendered class or style text passes through a regex replacement.
+		$processor = new WP_HTML_Tag_Processor( $block_content );
 
-		preg_match( '/<ul[^>]*?\s+style="([^"]*)"/', $block_content, $style_matches );
-		$existing_style_attribute = $style_matches[1] ?? '';
+		if ( $processor->next_tag( 'ul' ) ) {
+			$processor->add_class( 'cozy-nav-hover-color' );
 
-		$block_content = preg_replace(
-			'/<ul[^>]*?\s+class="([^"]+)"/',
-			'<ul class="' . esc_attr( $updated_class ) . '" style="' . $existing_style_attribute . ';' . esc_attr( trim( cozy_addons_clean_empty_css( $inline_styles ), '; ' ) ) . '"',
-			$block_content,
-			1
-		);
+			$current_styles = $processor->get_attribute( 'style' );
+			$current_styles = is_string( $current_styles ) ? rtrim( trim( $current_styles ), ';' ) : '';
+
+			$merged_styles = trim( $current_styles . ';' . $new_styles, '; ' );
+
+			if ( '' !== $merged_styles ) {
+				// set_attribute() escapes the value itself.
+				$processor->set_attribute( 'style', $merged_styles );
+			}
+
+			$block_content = $processor->get_updated_html();
+		}
 
 	}
 
@@ -2455,9 +2320,9 @@ function cozy_render_TRBL( $type, $attributes ) {
 			$css = '';
 			foreach ( $sides as $side ) {
 				$border_value =
-				( ! empty( $attributes[ $side ]['width'] ) ? "{$attributes[$side]['width']} " : '' ) .
-				( ! empty( $attributes[ $side ]['style'] ) ? "{$attributes[$side]['style']} " : '' ) .
-				( ! empty( $attributes[ $side ]['color'] ) ? "{$attributes[$side]['color']}" : '' );
+				( ! empty( $attributes[ $side ]['width'] ) ? esc_attr( $attributes[ $side ]['width'] ) . ' ' : '' ) .
+				( ! empty( $attributes[ $side ]['style'] ) ? esc_attr( $attributes[ $side ]['style'] ) . ' ' : '' ) .
+				( ! empty( $attributes[ $side ]['color'] ) ? esc_attr( $attributes[ $side ]['color'] ) : '' );
 
 				if ( ! empty( $border_value ) ) {
 					$css .= "border-{$side}: {$border_value};\n";
@@ -2560,6 +2425,33 @@ function cozy_addons_sanitize_dimension( $value ) {
 }
 
 /**
+ * Sanitize a CSS color value (hex, rgb()/hsl(), var(), gradients) for inline styles.
+ *
+ * Drops any value that could end the declaration or the attribute, or load
+ * external resources: one with ; { } < > quotes or a backslash, or with
+ * url(), expression() or @import.
+ *
+ * @param mixed $value Raw color value from block attributes.
+ * @return string The trimmed value, or '' if it is empty or unsafe.
+ */
+function cozy_addons_sanitize_css_color( $value ) {
+	if ( ! is_string( $value ) ) {
+		return '';
+	}
+
+	$value = trim( $value );
+
+	if ( '' === $value
+		|| preg_match( '/[;{}<>"\'\\\\]/', $value )
+		|| preg_match( '/url\s*\(|expression\s*\(|@import/i', $value )
+	) {
+		return '';
+	}
+
+	return $value;
+}
+
+/**
  * Sanitize an array of CSS class names into a single space-separated string.
  *
  * Each class in the array is passed through WordPress's sanitize_html_class()
@@ -2576,9 +2468,18 @@ function cozy_addons_sanitize_html_class( $classes ) {
 	return trim( implode( ' ', array_map( 'sanitize_html_class', array_values( $classes ) ) ) );
 }
 
+/**
+ * Check that a value is a single Contact Form 7 shortcode and nothing else.
+ *
+ * Only the contact-form-7 tag is accepted, and attribute values may not contain
+ * brackets, so the string cannot close early and smuggle in another shortcode.
+ *
+ * @param string $value Shortcode string.
+ * @return bool
+ */
 function cozy_addons_is_valid_cf7_shortcode_format( $value ) {
 	// Matches: [contact-form-7 id="3f58abb" title="Contact form 1"].
-	$pattern = '/^\[[a-zA-Z0-9_-]+(\s+[a-zA-Z0-9_-]+="[^"]*")*\s*\]$/';
+	$pattern = '/^\[contact-form-7(\s+[a-zA-Z0-9_-]+="[^"\[\]]*")*\s*\]$/';
 	return preg_match( $pattern, trim( $value ) ) === 1;
 }
 

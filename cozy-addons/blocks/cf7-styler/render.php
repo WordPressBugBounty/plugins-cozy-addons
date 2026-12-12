@@ -510,7 +510,11 @@ $classes[] = $attributes['shadow']['enabled'] ? 'has-box-shadow' : '';
 	<div <?php echo $wrapper_attributes; ?>>
 		<div id="<?php echo esc_attr( $block_id ); ?>" class="<?php echo esc_attr( implode( ' ', array_map( 'sanitize_html_class', array_values( $classes ) ) ) ); ?>">
 			<div>
-				<?php echo do_shortcode( $form_shortcode ); ?>
+				<?php
+				// Neutralise shortcode brackets in the rendered form so a later do_shortcode() pass
+				// (e.g. on the_content) cannot execute visitor-supplied text echoed back by CF7.
+				echo str_replace( array( '[', ']' ), array( '&#91;', '&#93;' ), do_shortcode( $form_shortcode ) );
+				?>
 			</div>
 		</div>
 	</div>

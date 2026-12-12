@@ -156,15 +156,14 @@ function cozy_addons_social_icon_styles( array $attrs, $view = 'stacked', $layou
 	}
 
 	if ( 'stacked' === $view ) {
-		// Without a background, the white icon could not be seen.
-		$styles['box'] = 'background:' . cozy_addons_social_icon_color( $attrs, 'bgDefaultColor', '#5253F9' );
+		// The same color as the icon in the Default view. Without a background, the white icon could not be seen.
+		// A gradient it cannot read a color from (named colors) stays, as a background can be a gradient.
+		$background    = cozy_addons_social_icon_color( $attrs, 'bgDefaultColor', '#5253F9' );
+		$solid         = cozy_addons_social_icon_solid( $background );
+		$styles['box'] = 'background:' . ( '' !== $solid ? $solid : $background );
 		$color         = cozy_addons_social_icon_color( $attrs, 'iconColor', '#fff' );
 	} else {
-		$color = cozy_addons_social_icon_color( $attrs, 'iconDefaultColor', '' );
-		// An SVG cannot be painted with a CSS gradient (Instagram): use the gradient's first color.
-		if ( false !== stripos( $color, 'gradient(' ) ) {
-			$color = preg_match( '/#[0-9a-f]{3,8}\b|(?:rgb|hsl)a?\([^()]*\)/i', $color, $match ) ? $match[0] : '';
-		}
+		$color = cozy_addons_social_icon_solid( cozy_addons_social_icon_color( $attrs, 'iconDefaultColor', '' ) );
 	}
 
 	if ( '' !== $color ) {
@@ -172,6 +171,26 @@ function cozy_addons_social_icon_styles( array $attrs, $view = 'stacked', $layou
 	}
 
 	return $styles;
+}
+
+/**
+ * A gradient's first color. Brand colors are plain, and an SVG cannot be painted with a gradient.
+ *
+ * Instagram's library color was a gradient up to 2.2.31, and icons saved it: it becomes the current one.
+ * Keep in sync with solid() in src/social-icon/edit/styles.js.
+ *
+ * @param string $color Sanitized color or gradient.
+ * @return string Color, or an empty string for a gradient without a color it can read.
+ */
+function cozy_addons_social_icon_solid( $color ) {
+	if ( 'linear-gradient(180deg,#da5353-38.62%,#595ff461.38%)' === strtolower( preg_replace( '/\s+/', '', $color ) ) ) {
+		return '#f00075';
+	}
+	if ( false === stripos( $color, 'gradient(' ) ) {
+		return $color;
+	}
+
+	return preg_match( '/#[0-9a-f]{3,8}\b|(?:rgb|hsl)a?\([^()]*\)/i', $color, $match ) ? $match[0] : '';
 }
 
 /**
@@ -540,6 +559,8 @@ function cozy_addons_social_icon_settings( array $attributes ) {
 		'rules'    => array(
 			'desktop'      => $flag( $r, 'desktop', true ),
 			'mobile'       => $flag( $r, 'mobile', true ),
+			// Mobile screens get the sticky bar instead of the floating icons.
+			'mobileBar'    => $flag( $r, 'mobileBar', false ),
 			'breakpoint'   => $int( $r, 'breakpoint', 768, 320, 1200 ),
 			'hideLoggedIn' => $flag( $r, 'hideLoggedIn', false ),
 		),
@@ -660,6 +681,12 @@ function cozy_addons_social_icon_render_floating( array $attributes, $inner_bloc
 		return $empty;
 	}
 
+	$bar = $rules['mobile'] && $rules['mobileBar'] ? cozy_addons_social_icon_render_bar( $attributes, $settings, $items ) : $empty;
+	if ( ! $rules['desktop'] && '' !== $bar['html'] ) {
+		// The bar is all that shows.
+		return $bar;
+	}
+
 	$is_panel = 'panel' === $f['layout'];
 	// Individual buttons without the close button are always open.
 	$pinned  = ! $is_panel && ! $f['closeButton'];
@@ -678,14 +705,7 @@ function cozy_addons_social_icon_render_floating( array $attributes, $inner_bloc
 		'pinned' => $pinned,
 	);
 	if ( $hours['enabled'] ) {
-		$config['hours'] = array(
-			'mode'   => $hours['mode'],
-			'days'   => $hours['days'],
-			'from'   => $hours['from'],
-			'to'     => $hours['to'],
-			// Minutes from UTC in the site's timezone, including daylight saving time.
-			'offset' => (int) round( wp_timezone()->getOffset( new DateTimeImmutable( 'now' ) ) / MINUTE_IN_SECONDS ),
-		);
+		$config['hours'] = cozy_addons_social_icon_hours_config( $hours );
 	}
 
 	// Names that are not visible in the link are still read by screen readers, and shown as a tooltip.
@@ -793,14 +813,96 @@ function cozy_addons_social_icon_render_floating( array $attributes, $inner_bloc
 #$uid .cozy-addons-social-float__launcher:focus-visible, #$uid .cozy-addons-social-float__close:focus-visible, #$uid .cozy-addons-social-float__button:focus-visible {
 	box-shadow: 0 0 0 3px {$f['color']};
 }
-@media (max-width:{$rules['breakpoint']}px){#$uid" . ( $rules['mobile'] ? ' .cozy-addons-social-float__tag{display:none}' : '{display:none!important}' ) . '}
+@media (max-width:{$rules['breakpoint']}px){#$uid" . ( $rules['mobile'] && ! $rules['mobileBar'] ? ' .cozy-addons-social-float__tag{display:none}' : '{display:none!important}' ) . '}
 ';
 	if ( ! $rules['desktop'] ) {
 		$block_styles .= '@media (min-width:' . ( $rules['breakpoint'] + 1 ) . "px){#$uid{display:none!important}}\n";
 	}
 
 	return array(
+		'html' => $html . $bar['html'],
+		'css'  => $block_styles . $bar['css'],
+	);
+}
+
+/**
+ * Business hours for frontend/social-icon.js.
+ *
+ * @param array $hours Business hours from cozy_addons_social_icon_settings().
+ * @return array
+ */
+function cozy_addons_social_icon_hours_config( array $hours ) {
+	return array(
+		'mode'   => $hours['mode'],
+		'days'   => $hours['days'],
+		'from'   => $hours['from'],
+		'to'     => $hours['to'],
+		// Minutes from UTC in the site's timezone, including daylight saving time.
+		'offset' => (int) round( wp_timezone()->getOffset( new DateTimeImmutable( 'now' ) ) / MINUTE_IN_SECONDS ),
+	);
+}
+
+/**
+ * Renders the sticky bar: the icons in a row along the bottom of the screen, on screens up to the mobile breakpoint.
+ * Like the floating icons, it starts hidden and frontend/social-icon.js shows it.
+ *
+ * @param array   $attributes Social Icons block attributes.
+ * @param array   $settings   From cozy_addons_social_icon_settings().
+ * @param array[] $items      From cozy_addons_social_icon_items().
+ * @return array{html:string,css:string}
+ */
+function cozy_addons_social_icon_render_bar( array $attributes, array $settings, array $items ) {
+	$f       = $settings['floating'];
+	$rules   = $settings['rules'];
+	$hours   = $settings['hours'];
+	$uid     = wp_unique_id( 'cozy-addons-social-float-' );
+	$classes = array( 'cozy-addons-social-float', 'is-bar', 'is-theme-' . $f['theme'] );
+	if ( isset( $attributes['className'] ) && is_string( $attributes['className'] ) ) {
+		$classes = array_merge( $classes, preg_split( '/\s+/', $attributes['className'], -1, PREG_SPLIT_NO_EMPTY ) );
+	}
+
+	$config = array(
+		'delay'  => $f['delay'],
+		'pinned' => true,
+		// The page gets space below its content, so the bar does not cover the footer.
+		'bar'    => true,
+	);
+	if ( $hours['enabled'] ) {
+		$config['hours'] = cozy_addons_social_icon_hours_config( $hours );
+	}
+
+	$html  = '<div id="' . esc_attr( $uid ) . '" class="' . esc_attr( cozy_addons_sanitize_html_class( $classes ) ) . '" data-config="' . esc_attr( wp_json_encode( $config ) ) . '" hidden>';
+	$html .= '<nav class="cozy-addons-social-float__bar" aria-label="' . esc_attr__( 'Contact options', 'cozy-addons' ) . '">';
+	$html .= '<ul role="list" class="' . ( $f['showLabels'] ? 'cozy-addons-social-float__actions' : 'cozy-addons-social-float__actions is-icons' ) . '" data-content>';
+	foreach ( $items as $item ) {
+		$new_tab = $f['newTab'] && $item['web'];
+		// Names that are not visible in the link are still read by screen readers, and shown as a tooltip.
+		$html .= '<li><a class="cozy-addons-social-float__action" href="' . $item['link'] . '"' . ( $f['showLabels'] ? '' : ' title="' . esc_attr( $item['label'] ) . '"' ) . ( $new_tab ? ' target="_blank" rel="noopener noreferrer"' : '' ) . '>';
+		$html .= '<span class="cozy-addons-social-float__tile"' . cozy_addons_social_icon_style_attr( $item['styles']['box'] ) . '>';
+		$html .= '<svg class="cozy-addons-social-float__icon" viewBox="' . esc_attr( $item['view_box'] ) . '" aria-hidden="true" focusable="false"' . cozy_addons_social_icon_style_attr( $item['styles']['icon'] ) . '><path d="' . esc_attr( $item['path'] ) . '"/></svg></span>';
+		if ( $f['showLabels'] ) {
+			$html .= '<span class="cozy-addons-social-float__action-name">' . esc_html( $item['label'] ) . '</span>';
+			$html .= $new_tab ? '<span class="cozy-addons-social-float__hidden">' . esc_html__( '(opens in a new tab)', 'cozy-addons' ) . '</span>' : '';
+		} else {
+			$html .= '<span class="cozy-addons-social-float__hidden">' . esc_html( cozy_addons_social_icon_spoken_label( $item['label'], $new_tab ) ) . '</span>';
+		}
+		$html .= '</a></li>';
+	}
+	$html .= '</ul></nav></div>';
+
+	// Its own padding keeps clear of the home indicator. Hidden above the mobile breakpoint.
+	$css = "
+#$uid {
+	left: 0;
+	right: 0;
+	bottom: 0;
+	z-index: {$f['zIndex']};
+}
+@media (min-width:" . ( $rules['breakpoint'] + 1 ) . "px){#$uid{display:none!important}}
+";
+
+	return array(
 		'html' => $html,
-		'css'  => $block_styles,
+		'css'  => $css,
 	);
 }

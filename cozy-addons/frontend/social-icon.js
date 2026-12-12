@@ -107,6 +107,19 @@
 			close.addEventListener("click", () => setOpen(false, true));
 		}
 
+		// Sticky bar: space below the page content while it shows, so it does not cover the footer. Its height is 0
+		// when it is hidden: wider screens, the delay, or outside business hours.
+		if (config.bar && window.ResizeObserver) {
+			new ResizeObserver(() => {
+				const height = root.offsetHeight;
+				document.documentElement.style.setProperty(
+					"--cozy-addons-social-bar",
+					`${height}px`,
+				);
+				document.body.classList.toggle("cozy-addons-social-has-bar", height > 0);
+			}).observe(root);
+		}
+
 		update();
 
 		if (!ready) {

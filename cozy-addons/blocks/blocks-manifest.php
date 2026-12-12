@@ -14887,6 +14887,7 @@ return array(
 				'default' => array(
 					'desktop' => true,
 					'mobile' => true,
+					'mobileBar' => false,
 					'breakpoint' => 768,
 					'hideLoggedIn' => false
 				)
@@ -14913,7 +14914,8 @@ return array(
 			'layout' => 'layout',
 			'iconColorLayout' => 'iconColorLayout',
 			'cozy-block/social-icon/displayMode' => 'displayMode',
-			'cozy-block/social-icon/floating' => 'floating'
+			'cozy-block/social-icon/floating' => 'floating',
+			'cozy-block/social-icon/displayRules' => 'displayRules'
 		),
 		'editorScript' => array(
 			'file:./index.js',

@@ -1617,7 +1617,7 @@ class Icons {
 			'linkedin'           => '#0a66c2',
 			'pinterest'          => '#e60023',
 			'reddit'             => '#ff5700',
-			'instagram'          => 'linear-gradient(180deg, #DA5353 -38.62%, #595FF4 61.38%)',
+			'instagram'          => '#f00075',
 			'telegram'           => '#0088cc',
 			'tumblr'             => '#35465c',
 			'twitter'            => '#000',
