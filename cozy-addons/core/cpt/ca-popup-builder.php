@@ -114,6 +114,7 @@ function cozy_addons_print_popups() {
 		array(
 			'post_type'              => 'ca_popup_builder',
 			'post_status'            => 'publish',
+			'has_password'           => false,
 			'posts_per_page'         => 100,
 			'fields'                 => 'ids',
 			'no_found_rows'          => true,

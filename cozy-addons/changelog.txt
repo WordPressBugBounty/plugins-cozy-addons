@@ -1,3 +1,6 @@
+= 2.2.33 - Dec 15, 2026 = 
+* Security: Password protected posts hidden in public api for Popup builder CPT.
+
 = 2.2.32 - Dec 12, 2026 = 
 * Add: Sticky bar on mobile for the floating Social Icons block, with a mobile breakpoint and optional icon labels.
 * Fix: Instagram icon color in the Social Icons block now uses the current brand color instead of the old gradient.

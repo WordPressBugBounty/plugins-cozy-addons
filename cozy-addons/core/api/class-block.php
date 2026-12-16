@@ -640,6 +640,11 @@ class Block {
 			return '';
 		}
 
+		// Password-protected popups are never served from this public route.
+		if ( post_password_required( $the_post_id ) ) {
+			return '';
+		}
+
 		$the_post_content = get_post_field( 'post_content', $the_post_id );
 
 		if ( empty( $the_post_content ) ) {

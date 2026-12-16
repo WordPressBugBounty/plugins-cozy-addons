@@ -2604,7 +2604,8 @@ if ( ! function_exists( 'cozy_addons_render_popup_content' ) ) {
 	 * rather than the popup.
 	 *
 	 * @param int|\WP_Post $popup Popup post or its ID.
-	 * @return string Rendered HTML, or an empty string if the post does not exist.
+	 * @return string Rendered HTML, or an empty string if the post does not exist
+	 *                or is password-protected.
 	 */
 	function cozy_addons_render_popup_content( $popup ) {
 		global $wp_embed;
@@ -2612,6 +2613,12 @@ if ( ! function_exists( 'cozy_addons_render_popup_content' ) ) {
 		$popup = get_post( $popup );
 
 		if ( ! $popup || '' === trim( (string) $popup->post_content ) ) {
+			return '';
+		}
+
+		// A password-protected popup has no page of its own where the password
+		// could be entered, so it renders nothing rather than a password form.
+		if ( post_password_required( $popup ) ) {
 			return '';
 		}
 
