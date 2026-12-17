@@ -413,10 +413,12 @@ $classes[] = isset( $attributes['responsiveVisibility']['mobile'] ) && ! filter_
 		?>
 
 		<?php
-		$popup_id = isset( $attributes['selectedCPT'] ) ? sanitize_text_field( $attributes['selectedCPT'] ) : '';
-		if ( cozy_addons_premium_access() && isset( $attributes['source'] ) && 'popup-builder' === $attributes['source'] && ! empty( $popup_id ) ) {
-			$post_status = get_post_status( $popup_id );
-			if ( 'publish' === $post_status ) {
+		$popup_id = isset( $attributes['selectedCPT'] ) ? absint( $attributes['selectedCPT'] ) : 0;
+		if ( cozy_addons_premium_access() && isset( $attributes['source'] ) && 'popup-builder' === $attributes['source'] && $popup_id ) {
+			// Only published Popup Builder posts, and never password-protected ones.
+			if ( 'ca_popup_builder' === get_post_type( $popup_id )
+				&& 'publish' === get_post_status( $popup_id )
+				&& ! post_password_required( $popup_id ) ) {
 				$popup_content = get_post_field( 'post_content', $popup_id );
 				$blocks        = parse_blocks( $popup_content );
 				foreach ( $blocks as $block ) {

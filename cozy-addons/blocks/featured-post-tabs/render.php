@@ -717,7 +717,7 @@ if ( ! function_exists( 'cozy_fetch_featured_post_tab_data' ) ) {
                         <div style="display:flex;gap:10px;margin-top:10px;">
                             <img class="cozy-block-featured-post-tabs__author-avatar" src="' . esc_url( $comment->comment_author_avatar ) . '" width="50" height="50" style="border-radius:100px;"/>
                             <div>
-                              <p class="cozy-block-featured-post-tabs__comment-author">' . esc_html( $comment->comment_author ) . '</p>
+                              <p class="cozy-block-featured-post-tabs__comment-author">' . cozy_esc_shortcode_text( $comment->comment_author ) . '</p>
                               <p class="cozy-block-featured-post-tabs__comment-date">' . esc_html( $comment->formatted_date ) . '</p>
                             </div>
                       </div>

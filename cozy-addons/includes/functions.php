@@ -271,9 +271,21 @@ function cozy_create_excerpt( $content, $length = 20 ) {
 		$content = implode( ' ', $words );
 	}
 
-	// esc_html() leaves brackets alone. Encode any that remain so the later
-	// do_shortcode pass on the_content cannot run anything from this text.
-	return str_replace( array( '[', ']' ), array( '&#91;', '&#93;' ), esc_html( $content ) );
+	return cozy_esc_shortcode_text( $content );
+}
+
+/**
+ * Escapes untrusted text for HTML output inside block markup.
+ *
+ * esc_html() leaves square brackets alone, and block output later goes through the
+ * do_shortcode pass on the_content. Encoding the brackets as entities keeps text such
+ * as a visitor's comment author name from running a shortcode.
+ *
+ * @param string $text Untrusted text.
+ * @return string HTML-escaped text with [ and ] encoded.
+ */
+function cozy_esc_shortcode_text( $text ) {
+	return str_replace( array( '[', ']' ), array( '&#91;', '&#93;' ), esc_html( (string) $text ) );
 }
 
 /* Portfolio gallery ajax loader */

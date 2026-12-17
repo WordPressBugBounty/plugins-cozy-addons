@@ -607,7 +607,7 @@ if ( ! empty( $reviewsToDisplay ) ) {
 		echo '<div class="display-flex" style="margin-top:6px;margin-bottom:4px;">';
 
 		if ( $attributes['enableOptions']['reviewerName'] ) {
-			echo '<div class="reviewer-name">' . esc_html( $review->reviewer_name ) . '</div>';
+			echo '<div class="reviewer-name">' . cozy_esc_shortcode_text( $review->reviewer_name ) . '</div>';
 		}
 
 		if ( $attributes['enableOptions']['reviewDate'] ) {
@@ -622,7 +622,7 @@ if ( ! empty( $reviewsToDisplay ) ) {
 
 		if ( $attributes['enableOptions']['reviewContent'] && 'bottom' === $attributes['reviewContent']['position'] ) {
 			echo '<div class="review-content-wrapper">';
-			echo '<div class="review-content">' . esc_html( cozy_create_excerpt( $review->comment_content, intval( $attributes['reviewContent']['excerpt'] ) ) ) . '</div>';
+			echo '<div class="review-content">' . cozy_create_excerpt( $review->comment_content, intval( $attributes['reviewContent']['excerpt'] ) ) . '</div>';
 			echo '</div>';
 		}
 

@@ -119,26 +119,13 @@ class Utils {
 			return '';
 		}
 
-		// Strip HTML tags and shortcodes.
-		$content = wp_strip_all_tags( strip_shortcodes( $content ) );
-		// $content = do_blocks( $content );
-
+		// Delegate to cozy_create_excerpt(), which keeps escaped shortcodes ([[tag]])
+		// from turning into live ones and encodes any leftover brackets.
 		if ( null === $length ) {
-			return $content;
+			return \cozy_create_excerpt( $content, PHP_INT_MAX );
 		}
 
-		// Split the content into words.
-		$words = explode( ' ', $content );
-
-		// Truncate to the specified length.
-		if ( count( $words ) > $length ) {
-			$words   = array_slice( $words, 0, $length );
-			$content = implode( ' ', $words ) . '...';
-		} else {
-			$content = implode( ' ', $words );
-		}
-
-		return esc_html( $content );
+		return \cozy_create_excerpt( $content, $length );
 	}
 
 	/**
